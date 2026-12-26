@@ -126,8 +126,11 @@ export interface CambiosCatalogo {
   costeo: Costeo | null;
 }
 
+export type DatosEncargo = Pick<Encargo, "pareja" | "email" | "salon" | "fechaEvento">;
+
 export interface Cargas {
-  CrearEncargo: { pareja: string; email: string; salon: string; fechaEvento: string };
+  CrearEncargo: DatosEncargo;
+  EditarEncargo: DatosEncargo & { encargoId: string };
   GuardarPiezas: {
     encargoId: string;
     piezas: { id: string; recetaId: string; cantidad: number }[];

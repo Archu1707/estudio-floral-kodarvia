@@ -186,6 +186,17 @@ describe("encargos", () => {
     expect(hacer(t, "CrearEncargo", alta(sumarDias(HOY, 10)))).toMatchObject({ ok: true });
     expect(t.leer().entidades.encargos).toHaveLength(23);
   });
+  it("los datos se editan solo en Cotizado y con las mismas reglas", () => {
+    const t = nueva();
+    const { id } = enc(t, "Olivia y Bruno");
+    const datos = { encargoId: id, ...alta("2027-06-05") };
+    expect(hacer(t, "EditarEncargo", datos, "Taller").ok).toBe(false);
+    expect(hacer(t, "EditarEncargo", { ...datos, fechaEvento: sumarDias(HOY, 9) }).ok).toBe(false);
+    expect(hacer(t, "EditarEncargo", datos, "Coordinación").ok).toBe(true);
+    expect(enc(t, "Zoe y Raúl")).toMatchObject({ id, salon: "Jardín", fechaEvento: "2027-06-05" });
+    hacer(t, "ConfirmarEncargo", { encargoId: id });
+    expect(hacer(t, "EditarEncargo", { ...datos, salon: "Otro" }).ok).toBe(false);
+  });
   it("solo acepta correos ficticios", () => {
     expect(
       hacer(nueva(), "CrearEncargo", { ...alta("2027-06-05"), email: "real@gmail.com" }).ok,

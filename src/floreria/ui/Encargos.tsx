@@ -3,7 +3,7 @@ import { cotizarEncargo } from "../calculo";
 import { PERMISOS, SUFIJO_EMAIL } from "../comandos";
 import { diaYMes, esFecha, fechaCorta, hoy, sumarDias } from "../fechas";
 import { pesos } from "../formato";
-import type { Encargo, Estado } from "../tipos";
+import type { DatosEncargo, Encargo, Estado } from "../tipos";
 import { ir, useBorrador, useComando, useFloreria } from "./contexto";
 import { Aviso, Boton, BOTON, Campo, CAMPO, ChipEstado, Hoja, Titulo } from "./piezas";
 
@@ -131,15 +131,13 @@ function Grupo({ titulo, encargos }: { titulo: string; encargos: Encargo[] }) {
   );
 }
 
-const VACIO = { pareja: "", email: "", salon: "", fechaEvento: "" };
+const VACIO: DatosEncargo = { pareja: "", email: "", salon: "", fechaEvento: "" };
 
 export function NuevoEncargo() {
   const { ent, rol, tienda } = useFloreria();
-  const [borrador, setBorrador] = useBorrador<typeof VACIO>("nuevo-encargo");
+  const [borrador, setBorrador] = useBorrador<DatosEncargo>("nuevo-encargo");
   const { enviar, error } = useComando();
   const v = borrador ?? VACIO;
-  const poner = (k: keyof typeof VACIO) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setBorrador({ ...v, [k]: e.target.value });
   const minima = sumarDias(hoy(), ent.costeo.diasMinimos);
   if (!PERMISOS.CrearEncargo.includes(rol!)) return <p>Los encargos los abre Coordinación.</p>;
   return (
@@ -149,83 +147,155 @@ export function NuevoEncargo() {
       >
         Nuevo encargo
       </Titulo>
-      <form
-        noValidate
-        className="grid max-w-2xl gap-4 sm:grid-cols-2"
-        onSubmit={(e) => {
-          e.preventDefault();
+      <Formulario
+        v={v}
+        onCambio={setBorrador}
+        error={error}
+        boton="Crear encargo"
+        volver="#/encargos"
+        onEnviar={() => {
           const antes = new Set(tienda.leer().entidades.encargos.map((x) => x.id));
           if (!enviar("CrearEncargo", v)) return;
           setBorrador(null);
           const creado = tienda.leer().entidades.encargos.find((x) => !antes.has(x.id));
           ir(creado ? `encargos/${creado.id}` : "encargos");
         }}
-      >
-        <Campo etiqueta="Pareja">
-          {(id) => (
-            <input
-              id={id}
-              className={CAMPO}
-              placeholder="Lucía y Martín"
-              autoComplete="off"
-              value={v.pareja}
-              onChange={poner("pareja")}
-            />
-          )}
-        </Campo>
-        <Campo etiqueta="Correo ficticio" ayuda={`Debe terminar en ${SUFIJO_EMAIL}`}>
-          {(id) => (
-            <input
-              id={id}
-              type="email"
-              className={CAMPO}
-              placeholder={`lucia.martin${SUFIJO_EMAIL}`}
-              autoComplete="off"
-              value={v.email}
-              onChange={poner("email")}
-            />
-          )}
-        </Campo>
-        <Campo etiqueta="Salón" ayuda="Un nombre genérico, como Jardín o Hacienda">
-          {(id) => (
-            <input
-              id={id}
-              className={CAMPO}
-              autoComplete="off"
-              value={v.salon}
-              onChange={poner("salon")}
-            />
-          )}
-        </Campo>
-        <Campo
-          etiqueta="Fecha del evento"
-          {...(esFecha(v.fechaEvento) && v.fechaEvento < minima
-            ? { ayuda: `Muy pronto: a partir del ${fechaCorta(minima)}` }
-            : {})}
-        >
-          {(id) => (
-            <input
-              id={id}
-              type="date"
-              className={CAMPO}
-              min={minima}
-              value={v.fechaEvento}
-              onChange={poner("fechaEvento")}
-            />
-          )}
-        </Campo>
-        {error && (
-          <div className="sm:col-span-2">
-            <Aviso>{error}</Aviso>
-          </div>
-        )}
-        <div className="flex flex-wrap gap-3 sm:col-span-2">
-          <Boton type="submit">Crear encargo</Boton>
-          <a href="#/encargos" className={BOTON.suave}>
-            Volver a la lista
-          </a>
-        </div>
-      </form>
+      />
     </>
+  );
+}
+
+export function EditarEncargo({ id }: { id: string }) {
+  const { ent, rol } = useFloreria();
+  const [borrador, setBorrador] = useBorrador<DatosEncargo>(`datos.${id}`);
+  const { enviar, error } = useComando();
+  const e = ent.encargos.find((x) => x.id === id);
+  const volver = `#/encargos/${encodeURIComponent(id)}`;
+  if (!e || e.estado !== "Cotizado" || !PERMISOS.EditarEncargo.includes(rol!))
+    return (
+      <div className="grid justify-items-start gap-4">
+        <p>Solo se editan encargos cotizados.</p>
+        <a href={volver} className={BOTON.suave}>
+          Volver
+        </a>
+      </div>
+    );
+  const { pareja, email, salon, fechaEvento } = e;
+  const v = borrador ?? { pareja, email, salon, fechaEvento };
+  return (
+    <>
+      <Titulo bajada="Las piezas se cambian en la cotización.">Editar encargo de {pareja}</Titulo>
+      <Formulario
+        v={v}
+        onCambio={setBorrador}
+        error={error}
+        boton="Guardar datos"
+        volver={volver}
+        fechaActual={fechaEvento}
+        onEnviar={() => {
+          if (!enviar("EditarEncargo", { encargoId: id, ...v })) return;
+          setBorrador(null);
+          ir(`encargos/${id}`);
+        }}
+      />
+    </>
+  );
+}
+
+function Formulario({
+  v,
+  onCambio,
+  onEnviar,
+  error,
+  boton,
+  volver,
+  fechaActual,
+}: {
+  v: DatosEncargo;
+  onCambio: (d: DatosEncargo) => void;
+  onEnviar: () => void;
+  error: string | null;
+  boton: string;
+  volver: string;
+  fechaActual?: string;
+}) {
+  const { ent } = useFloreria();
+  const minima = sumarDias(hoy(), ent.costeo.diasMinimos);
+  const poner = (k: keyof DatosEncargo) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    onCambio({ ...v, [k]: e.target.value });
+  return (
+    <form
+      noValidate
+      className="grid max-w-2xl gap-4 sm:grid-cols-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onEnviar();
+      }}
+    >
+      <Campo etiqueta="Pareja">
+        {(id) => (
+          <input
+            id={id}
+            className={CAMPO}
+            placeholder="Lucía y Martín"
+            autoComplete="off"
+            value={v.pareja}
+            onChange={poner("pareja")}
+          />
+        )}
+      </Campo>
+      <Campo etiqueta="Correo ficticio" ayuda={`Debe terminar en ${SUFIJO_EMAIL}`}>
+        {(id) => (
+          <input
+            id={id}
+            type="email"
+            className={CAMPO}
+            placeholder={`lucia.martin${SUFIJO_EMAIL}`}
+            autoComplete="off"
+            value={v.email}
+            onChange={poner("email")}
+          />
+        )}
+      </Campo>
+      <Campo etiqueta="Salón" ayuda="Un nombre genérico, como Jardín o Hacienda">
+        {(id) => (
+          <input
+            id={id}
+            className={CAMPO}
+            autoComplete="off"
+            value={v.salon}
+            onChange={poner("salon")}
+          />
+        )}
+      </Campo>
+      <Campo
+        etiqueta="Fecha del evento"
+        {...(esFecha(v.fechaEvento) && v.fechaEvento < minima && v.fechaEvento !== fechaActual
+          ? { ayuda: `Muy pronto: a partir del ${fechaCorta(minima)}` }
+          : {})}
+      >
+        {(id) => (
+          <input
+            id={id}
+            type="date"
+            className={CAMPO}
+            min={minima}
+            value={v.fechaEvento}
+            onChange={poner("fechaEvento")}
+          />
+        )}
+      </Campo>
+      {error && (
+        <div className="sm:col-span-2">
+          <Aviso>{error}</Aviso>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-3 sm:col-span-2">
+        <Boton type="submit">{boton}</Boton>
+        <a href={volver} className={BOTON.suave}>
+          Volver
+        </a>
+      </div>
+    </form>
   );
 }

@@ -6,7 +6,7 @@ import type { Encargo, Pieza } from "../tipos";
 import { useComando, useFloreria } from "./contexto";
 import { semanaProxima } from "./frases";
 import { SelectorSemana } from "./Compras";
-import { Aviso, Boton, ChipEstado, COLOR_ETAPA, cx, Hoja, Titulo } from "./piezas";
+import { Aviso, Boton, ChipEstado, COLOR_ETAPA, cx, Hoja, NombreEncargo, Titulo } from "./piezas";
 
 export function Produccion() {
   const { ent } = useFloreria();
@@ -40,6 +40,7 @@ export function Produccion() {
 }
 
 function Mesa({ e }: { e: Encargo }) {
+  const { rol } = useFloreria();
   const total = e.piezas.reduce((s, p) => s + p.cantidad, 0);
   const hechas = e.piezas.reduce((s, p) => s + p.hechas, 0);
   return (
@@ -47,9 +48,7 @@ function Mesa({ e }: { e: Encargo }) {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="text-xl">
-            <a href={`#/encargos/${e.id}`} className="hover:underline">
-              {e.pareja}
-            </a>
+            <NombreEncargo id={e.id} pareja={e.pareja} enlace={rol !== "Taller"} />
           </h2>
           <p className="text-tenue">
             {diaYMes(e.fechaEvento)}, {e.salon}

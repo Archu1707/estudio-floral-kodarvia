@@ -29,11 +29,13 @@ export function Proveedor({ tienda, children }: { tienda: Tienda; children: Reac
     () => 0,
   );
   const [rol, setRol] = useState<Rol | null>(() => {
-    const r = leerSeguro(localStorage, CLAVE_ROL);
+    // Cada pestaña recuerda su rol; una pestaña nueva empieza con el último elegido.
+    const r = leerSeguro(sessionStorage, CLAVE_ROL) ?? leerSeguro(localStorage, CLAVE_ROL);
     return r === "Coordinación" || r === "Taller" || r === "Dirección" ? r : null;
   });
   const elegirRol = (r: Rol | null) => {
     setRol(r);
+    escribirSeguro(sessionStorage, CLAVE_ROL, r);
     escribirSeguro(localStorage, CLAVE_ROL, r);
   };
   useEffect(() => {

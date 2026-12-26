@@ -39,6 +39,12 @@ VITE_CLAVE_DATOS=mi.clave npm run build
 
 Con otra clave la app empieza con datos de ejemplo nuevos. Lo anterior no se borra: para llevarlo, descarga una copia antes y restáurala después.
 
+## Roles
+
+- **Coordinación:** crea y edita encargos, cotiza y confirma.
+- **Taller:** ve la lista de compras, marca lo comprado y mueve piezas en producción.
+- **Dirección:** todo lo anterior, más insumos, recetas, valores de costeo, cierre de encargos y métricas.
+
 ## Reglas principales
 
 | Regla             | Cómo se calcula                                                                                              |

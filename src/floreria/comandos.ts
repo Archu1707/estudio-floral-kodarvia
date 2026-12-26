@@ -15,6 +15,7 @@ import { pesos } from "./formato";
 import type {
   Cargas,
   Comando,
+  DatosEncargo,
   Encargo,
   Entidades,
   Etapa,
@@ -33,6 +34,7 @@ export type Resultado =
 
 export const PERMISOS: Record<TipoComando, Rol[]> = {
   CrearEncargo: ["Coordinación", "Dirección"],
+  EditarEncargo: ["Coordinación", "Dirección"],
   GuardarPiezas: ["Coordinación", "Dirección"],
   ConfirmarEncargo: ["Coordinación", "Dirección"],
   CancelarEncargo: ["Coordinación", "Dirección"],
@@ -131,15 +133,21 @@ function proponerPrecio(
 
 export const SUFIJO_EMAIL = "@example.com";
 
-const manejadores: { [T in TipoComando]: Manejador<T> } = {
-  CrearEncargo({ ent, cmd, hoy, anotar }, d) {
-    exigir(d.pareja.trim(), "Falta el nombre de la pareja.");
-    exigir(
-      /^[^\s@]+@example\.com$/i.test(d.email.trim()),
-      `Usa un correo ficticio que termine en ${SUFIJO_EMAIL}; aquí no se guardan datos reales.`,
-    );
-    exigir(d.salon.trim(), "Falta el salón.");
-    exigir(esFecha(d.fechaEvento), "Falta la fecha del evento.");
+/** Mismas reglas al crear y al editar. Una fecha que no cambia no se vuelve a exigir con 10 días. */
+function revisarDatos(
+  ent: Entidades,
+  hoy: string,
+  d: DatosEncargo,
+  fechaActual?: string,
+): DatosEncargo {
+  exigir(d.pareja.trim(), "Falta el nombre de la pareja.");
+  exigir(
+    /^[^\s@]+@example\.com$/i.test(d.email.trim()),
+    `Usa un correo ficticio que termine en ${SUFIJO_EMAIL}; aquí no se guardan datos reales.`,
+  );
+  exigir(d.salon.trim(), "Falta el salón.");
+  exigir(esFecha(d.fechaEvento), "Falta la fecha del evento.");
+  if (d.fechaEvento !== fechaActual) {
     const dias = diasEntre(hoy, d.fechaEvento);
     exigir(
       dias >= ent.costeo.diasMinimos,
@@ -147,13 +155,22 @@ const manejadores: { [T in TipoComando]: Manejador<T> } = {
         ? "Esa fecha ya pasó. Elige una fecha futura."
         : `Faltan ${dias} días para esa boda y el taller necesita al menos ${ent.costeo.diasMinimos}. Elige una fecha más adelante.`,
     );
+  }
+  return {
+    pareja: d.pareja.trim(),
+    email: d.email.trim(),
+    salon: d.salon.trim(),
+    fechaEvento: d.fechaEvento,
+  };
+}
+
+const manejadores: { [T in TipoComando]: Manejador<T> } = {
+  CrearEncargo({ ent, cmd, hoy, anotar }, d) {
+    const datos = revisarDatos(ent, hoy, d);
     const id = `enc-${cmd.id}`;
     ent.encargos.push({
       id,
-      pareja: d.pareja.trim(),
-      email: d.email.trim(),
-      salon: d.salon.trim(),
-      fechaEvento: d.fechaEvento,
+      ...datos,
       creado: cmd.fecha,
       estado: "Cotizado",
       piezas: [],
@@ -163,6 +180,16 @@ const manejadores: { [T in TipoComando]: Manejador<T> } = {
       motivoCancelacion: null,
     });
     anotar("EncargoCreado", id, `Se abrió el encargo de ${d.pareja.trim()}`);
+  },
+
+  EditarEncargo({ ent, hoy, anotar }, d) {
+    const e = encargo(ent, d.encargoId);
+    exigir(
+      e.estado === "Cotizado",
+      "Solo se editan encargos cotizados; este ya no se puede cambiar.",
+    );
+    Object.assign(e, revisarDatos(ent, hoy, d, e.fechaEvento));
+    anotar("EncargoEditado", e.id, `Datos actualizados: ${e.pareja}, ${e.salon}, ${e.fechaEvento}`);
   },
 
   GuardarPiezas({ ent, anotar }, d) {

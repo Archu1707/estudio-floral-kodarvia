@@ -5,7 +5,18 @@ import { conUnidad, numero, pesos } from "../formato";
 import type { Entidades } from "../tipos";
 import { useBorrador, useComando, useFloreria } from "./contexto";
 import { fraseDeCompras, semanaProxima } from "./frases";
-import { Aviso, Boton, Campo, CAMPO, CampoNumero, cx, Hoja, Par, Titulo } from "./piezas";
+import {
+  Aviso,
+  Boton,
+  Campo,
+  CAMPO,
+  CampoNumero,
+  cx,
+  Hoja,
+  NombreEncargo,
+  Par,
+  Titulo,
+} from "./piezas";
 
 /** Semanas con bodas activas, más la actual y la que se esté viendo. */
 export const semanasActivas = (ent: Entidades, vista: string) =>
@@ -71,7 +82,7 @@ export function SelectorSemana({
 }
 
 export function Compras() {
-  const { ent } = useFloreria();
+  const { ent, rol } = useFloreria();
   const [semana, setSemana] = useState(() => semanaProxima(ent));
   const lista = listaDeCompras(ent, semana);
   const bodas = encargosDeSemana(ent, semana);
@@ -115,12 +126,7 @@ export function Compras() {
               <ul className="grid gap-1">
                 {bodas.map((e) => (
                   <li key={e.id}>
-                    <a
-                      className="text-verde underline underline-offset-4"
-                      href={`#/encargos/${e.id}`}
-                    >
-                      {e.pareja}
-                    </a>{" "}
+                    <NombreEncargo id={e.id} pareja={e.pareja} enlace={rol !== "Taller"} />{" "}
                     <span className="text-sm text-tenue">{e.estado}</span>
                   </li>
                 ))}

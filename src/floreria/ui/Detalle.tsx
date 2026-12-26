@@ -100,7 +100,14 @@ export function Detalle({ id }: { id: string }) {
           >
             {e.pareja}
           </Titulo>
-          <ChipEstado estado={e.estado} />
+          <div className="flex flex-wrap items-center gap-3">
+            <ChipEstado estado={e.estado} />
+            {editable && (
+              <a href={`#/encargos/${encodeURIComponent(e.id)}/editar`} className={BOTON.suave}>
+                Editar datos
+              </a>
+            )}
+          </div>
         </div>
         {e.congelado && (
           <Aviso tono="bien">

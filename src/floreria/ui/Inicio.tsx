@@ -7,11 +7,15 @@ import { Mesa } from "./Mesa";
 import { cx } from "./piezas";
 
 const ROLES: { rol: Rol; hace: string; va: string }[] = [
-  { rol: "Coordinación", hace: "Cotiza encargos, los comparte y los confirma.", va: "encargos" },
-  { rol: "Taller", hace: "Compra por semana y arma las piezas.", va: "compras" },
+  { rol: "Coordinación", hace: "Crea y edita encargos, cotiza y confirma.", va: "encargos" },
+  {
+    rol: "Taller",
+    hace: "Ve la lista de compras, marca lo comprado y mueve piezas en producción.",
+    va: "compras",
+  },
   {
     rol: "Dirección",
-    hace: "Cierra con costos reales, ajusta el catálogo y revisa métricas.",
+    hace: "Todo lo anterior, más insumos, recetas, valores de costeo, cierre de encargos y métricas.",
     va: "metricas",
   },
 ];

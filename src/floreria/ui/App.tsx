@@ -10,14 +10,14 @@ import { Compras } from "./Compras";
 import { Proveedor, useFloreria, useRuta } from "./contexto";
 import { Datos, DatosDañados } from "./Datos";
 import { Detalle } from "./Detalle";
-import { Encargos, NuevoEncargo } from "./Encargos";
+import { EditarEncargo, Encargos, NuevoEncargo } from "./Encargos";
 import { Inicio } from "./Inicio";
 import { Metricas } from "./Metricas";
 import { Aviso, Boton, BOTON, cx } from "./piezas";
 import { Produccion } from "./Produccion";
 
 const PAGINAS: { ruta: string; nombre: string; roles: Rol[]; alPie?: boolean }[] = [
-  { ruta: "encargos", nombre: "Encargos", roles: ["Coordinación", "Taller", "Dirección"] },
+  { ruta: "encargos", nombre: "Encargos", roles: ["Coordinación", "Dirección"] },
   { ruta: "compras", nombre: "Compras", roles: ["Taller", "Dirección"] },
   { ruta: "produccion", nombre: "Producción", roles: ["Taller", "Dirección"] },
   { ruta: "cierre", nombre: "Cierre", roles: ["Dirección"] },
@@ -65,13 +65,13 @@ export function App() {
 
 function Marco() {
   const { rol, tienda } = useFloreria();
-  const [pagina = "", sub] = useRuta();
+  const [pagina = "", sub, accion] = useRuta();
   const actual = PAGINAS.find((p) => p.ruta === pagina);
   const [errorRecarga, setErrorRecarga] = useState<string | null>(null);
 
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [pagina, sub]);
+  }, [pagina, sub, accion]);
 
   const aviso = tienda.hayCambiosFuera && (
     <div className="mx-auto w-full max-w-6xl px-4 pt-4">
@@ -104,10 +104,16 @@ function Marco() {
       </>
     );
 
+  const menu = PAGINAS.filter((p) => !p.alPie && p.roles.includes(rol));
   return (
     <div className="flex min-h-screen flex-col">
       <header className="bg-verde text-white">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-1 px-4 pt-3 md:pb-3">
+        <div
+          className={cx(
+            "mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-1 px-4 pt-3 md:pb-3",
+            menu.length === 1 && "pb-3",
+          )}
+        >
           <a href="#/" className="py-2 font-titulo text-xl font-semibold">
             Estudio floral
           </a>
@@ -118,24 +124,26 @@ function Marco() {
             {rol}
             <span className="ml-1.5 underline underline-offset-4">Cambiar</span>
           </a>
-          <nav
-            aria-label="Pantallas"
-            className="-mx-4 grid w-[calc(100%+2rem)] grid-cols-[repeat(auto-fit,minmax(5.75rem,1fr))] border-t border-white/20 md:mx-0 md:flex md:w-auto md:border-0"
-          >
-            {PAGINAS.filter((p) => !p.alPie && p.roles.includes(rol)).map((p) => (
-              <a
-                key={p.ruta}
-                href={`#/${p.ruta}`}
-                aria-current={p === actual ? "page" : undefined}
-                className={cx(
-                  "inline-flex min-h-11 items-center justify-center px-2 text-sm font-medium md:rounded-md md:px-3",
-                  p === actual ? "bg-crema text-verde" : "hover:bg-white/10",
-                )}
-              >
-                {p.nombre}
-              </a>
-            ))}
-          </nav>
+          {menu.length > 1 && (
+            <nav
+              aria-label="Pantallas"
+              className="-mx-4 grid w-[calc(100%+2rem)] grid-cols-[repeat(auto-fit,minmax(5.75rem,1fr))] border-t border-white/20 md:mx-0 md:flex md:w-auto md:border-0"
+            >
+              {menu.map((p) => (
+                <a
+                  key={p.ruta}
+                  href={`#/${p.ruta}`}
+                  aria-current={p === actual ? "page" : undefined}
+                  className={cx(
+                    "inline-flex min-h-11 items-center justify-center px-2 text-sm font-medium md:rounded-md md:px-3",
+                    p === actual ? "bg-crema text-verde" : "hover:bg-white/10",
+                  )}
+                >
+                  {p.nombre}
+                </a>
+              ))}
+            </nav>
+          )}
         </div>
       </header>
       {aviso}
@@ -152,6 +160,8 @@ function Marco() {
         ) : pagina === "encargos" ? (
           sub === "nuevo" ? (
             <NuevoEncargo />
+          ) : sub && accion === "editar" ? (
+            <EditarEncargo key={sub} id={sub} />
           ) : sub ? (
             <Detalle key={sub} id={sub} />
           ) : (

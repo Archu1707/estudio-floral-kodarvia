@@ -8,6 +8,7 @@ import { Aviso, Boton, BOTON, BotonConfirmar, cx, Hoja, Titulo } from "./piezas"
 
 const NOMBRE: Record<TipoComando, string> = {
   CrearEncargo: "Crear encargo",
+  EditarEncargo: "Editar encargo",
   GuardarPiezas: "Guardar cotización",
   ConfirmarEncargo: "Confirmar encargo",
   CancelarEncargo: "Cancelar encargo",

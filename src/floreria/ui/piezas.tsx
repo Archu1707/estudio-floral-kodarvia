@@ -229,3 +229,25 @@ export function Par({
     </div>
   );
 }
+
+/** El Taller no entra a los encargos: para ese rol el nombre va sin enlace. */
+export function NombreEncargo({
+  id,
+  pareja,
+  enlace,
+}: {
+  id: string;
+  pareja: string;
+  enlace: boolean;
+}) {
+  return enlace ? (
+    <a
+      className="text-verde underline underline-offset-4"
+      href={`#/encargos/${encodeURIComponent(id)}`}
+    >
+      {pareja}
+    </a>
+  ) : (
+    <>{pareja}</>
+  );
+}

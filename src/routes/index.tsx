@@ -1,23 +1,32 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "Estudio floral · Taller de bodas" },
+      {
+        name: "description",
+        content: "Plantilla lista para sincronizar. Acceso local sin verificación de identidad.",
+      },
+      { property: "og:title", content: "Estudio floral · Taller de bodas" },
+      { property: "og:description", content: "Plantilla lista para sincronizar." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
 function Index() {
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
+    <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-cream px-6 text-center">
+      <p className="rounded-full border border-forest/25 bg-forest/5 px-4 py-1.5 text-xs font-medium uppercase tracking-[0.18em] text-forest">
+        Acceso local sin verificación de identidad
+      </p>
+      <h1 className="text-4xl font-semibold tracking-tight text-forest sm:text-5xl">
+        Estudio floral · Taller de bodas
+      </h1>
+      <p className="text-base text-ink">Plantilla lista para sincronizar</p>
+    </main>
   );
 }

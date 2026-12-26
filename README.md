@@ -1,30 +1,70 @@
-# Estudio floral Kodarvia
+# Estudio floral
 
-Crea solo una plantilla básica y mínima; el código completo de la app llegará después desde GitHub por sincronización, así que no construyas funciones.
+App web para un estudio floral de bodas en Querétaro: costea encargos por receta, consolida las compras de la semana, organiza la producción y cierra cada boda con sus costos reales.
 
-- Una sola ruta (/) con una página estática en español (lang="es-MX"): título «Estudio floral · Taller de bodas», el aviso «Acceso local sin verificación de identidad» y el texto «Plantilla lista para sincronizar».
-- React + Tailwind CSS. Fondo crema #FAF6F1, verde #2F5745 para el título, texto oscuro.
-- Título y descripción del documento en español.
-- Sin backend, sin Lovable Cloud, sin Supabase, sin autenticación, sin base de datos y sin llamadas de red.
-- No añadas dependencias, otras rutas ni componentes de ejemplo.
+> **Acceso local sin verificación de identidad.** El rol (Coordinación, Taller o Dirección) se elige en una lista, sin contraseña. Cualquiera con el dispositivo puede entrar con cualquier rol: los roles ordenan el trabajo, no protegen información. No captures datos reales de clientes.
 
-This project was built with [Lovable](https://lovable.dev).
+- Repositorio: https://github.com/Archu1707/estudio-floral-kodarvia
+- Editor de Lovable: https://lovable.dev/projects/a677d96f-8356-4161-91f4-ba6d84ec5f70
+- Vista previa: https://id-preview--a677d96f-8356-4161-91f4-ba6d84ec5f70.lovable.app
 
-## Build with Lovable
+## Ejecución
 
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/a677d96f-8356-4161-91f4-ba6d84ec5f70).
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
-
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+Necesitas Node.js 22 o superior.
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
+npm install
+npm run dev      # desarrollo
+npm test         # pruebas de reglas, almacenamiento y migración
+npm run build    # compilación de producción
 ```
+
+La rama `main` está sincronizada con Lovable: lo que se sube aquí aparece en el editor, y al revés. No reescribas su historia (sin `push --force`).
+
+## Datos sintéticos
+
+Todo vive en el `localStorage` de cada navegador; no hay servidor ni base de datos. La primera vez se siembran 22 encargos inventados, con correos `example.com` y salones genéricos. Las fechas se calculan desde el día en que se abre, así que siempre hay un sábado próximo con tres bodas y meses anteriores cerrados.
+
+En **Datos y bitácora** (al pie de cada pantalla) puedes descargar o restaurar una copia, volver a los datos de ejemplo o vaciar los encargos.
+
+**Catálogo provisional.** Los insumos, precios, mermas, paquetes, recetas, horas y márgenes son supuestos hasta tener el briefing. Están juntos en `src/floreria/catalogoProvisional.ts`; al sustituirlos, cambia `CATALOGO_ES_PROVISIONAL` a `false` y ejecuta las pruebas. Quien ya haya abierto la app conserva su catálogo guardado hasta pulsar «Volver a los datos de ejemplo».
+
+## Cambiar la clave de almacenamiento
+
+La clave es `kodarvia.floreria.datos`. Cámbiala en `src/floreria/config.ts` o al compilar:
+
+```sh
+VITE_CLAVE_DATOS=mi.clave npm run build
+```
+
+Con otra clave la app empieza con datos de ejemplo nuevos. Lo anterior no se borra: para llevarlo, descarga una copia antes y restáurala después.
+
+## Reglas principales
+
+| Regla             | Cómo se calcula                                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------ |
+| Costo de pieza    | Σ(cantidad × precio ÷ (1 − merma)) + horas × $180, con la cantidad ya convertida a la unidad de compra |
+| Precio sugerido   | costo ÷ (1 − margen), redondeado a la decena                                                           |
+| Total del encargo | suma de piezas, nunca menos de $15,000                                                                 |
+| Alta              | solo con 10 días o más de anticipación                                                                 |
+| Confirmar         | registra el 50 % y congela recetas, precios y valores de costeo                                        |
+| Compras           | suma Confirmados y En producción de la semana (lunes a domingo) y redondea hacia arriba al paquete     |
+| Producción        | Pendiente → En Lista (con sus insumos comprados) → En proceso → Montada (con el conteo completo)       |
+| Métricas          | factura lo Cerrado, en el mes de la boda; sin cierres muestra «Sin datos»                              |
+
+Una compra o un cierre con un precio que se aleja 10 % o más del catálogo genera una **propuesta** que Dirección acepta o rechaza.
+
+## Cómo se guarda
+
+Un solo snapshot: `{ schemaVersion, revision, entidades, eventos, comandos }`. Cada cambio es un comando con id:
+
+- El mismo id con los mismos datos tiene un solo efecto; con datos distintos se rechaza.
+- Si otra pestaña guardó antes, el comando se detiene, no cambia nada y el borrador se conserva.
+- Se escribe primero en `localStorage`; si falla, la pantalla y el formulario se quedan como estaban.
+- Las copias se validan completas antes de tocar nada, y las de la versión 1 se migran conservando ids y cantidades.
+
+## Código
+
+- `src/floreria/`: reglas y datos, sin React (`calculo`, `comandos`, `metricas`, `snapshot`, `tienda`, `semilla`).
+- `src/floreria/ui/`: pantallas.
+- `src/floreria/floreria.test.ts`: criterios de aceptación.

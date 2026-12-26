@@ -1,10 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import {
-  HeadContent,
-  Outlet,
-  Scripts,
-  createRootRouteWithContext,
-} from "@tanstack/react-router";
+import { HeadContent, Outlet, Scripts, createRootRouteWithContext } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import appCss from "../styles.css?url";
@@ -17,16 +12,23 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "Estudio floral · Taller de bodas" },
       {
         name: "description",
-        content: "Plantilla lista para sincronizar. Acceso local sin verificación de identidad.",
+        content:
+          "Cotiza encargos florales por receta, consolida compras y organiza la producción del taller. Datos sintéticos en este navegador.",
       },
       { name: "author", content: "Estudio floral" },
       { property: "og:title", content: "Estudio floral · Taller de bodas" },
-      { property: "og:description", content: "Plantilla lista para sincronizar." },
+      { property: "og:description", content: "Costeo, compras y producción para bodas." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
+      { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Work+Sans:wght@400;500;600&family=Zilla+Slab:wght@600&display=swap",
+      },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
     ],
   }),

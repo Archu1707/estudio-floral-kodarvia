@@ -51,6 +51,9 @@ export class Tienda {
     }
   }
 
+  /** Sube con cada aviso; es lo que React observa, porque hayCambiosFuera cambia sin tocar los datos. */
+  version = 0;
+
   leer = () => this.actual;
   suscribir = (f: () => void) => {
     this.oyentes.add(f);
@@ -59,6 +62,7 @@ export class Tienda {
     };
   };
   private avisar() {
+    this.version += 1;
     this.oyentes.forEach((f) => f());
   }
 

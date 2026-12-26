@@ -104,7 +104,8 @@ export function Compras() {
               frase.listo ? "text-verde" : "text-vino",
             )}
           >
-            {frase.texto}
+            La semana del {semanaTexto(semana)} trae {bodas.length}{" "}
+            {bodas.length === 1 ? "boda" : "bodas"}. {frase.texto}
           </p>
           <div className="grid items-start gap-6 lg:grid-cols-[1fr_18rem]">
             <ul className="divide-y divide-linea rounded-lg border border-linea bg-papel">

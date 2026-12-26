@@ -13,7 +13,7 @@ export type Respuesta =
     };
 
 const SIN_ESPACIO =
-  "El navegador no pudo guardar. Todo sigue como estaba y tu formulario no se borró; libera espacio o descarga una copia e inténtalo de nuevo.";
+  "El navegador no pudo guardar. Todo sigue como estaba y tu formulario no se borró; liberá espacio o descargá una copia y probá de nuevo.";
 
 /**
  * Dueña del estado. Primero escribe en localStorage y solo si eso funciona cambia lo que ve la pantalla,
@@ -24,6 +24,8 @@ export class Tienda {
   private actual: Snapshot;
   /** Otra pestaña guardó una revisión distinta y esta todavía muestra la anterior. */
   hayCambiosFuera = false;
+  /** Lo que se ve todavía no está en el navegador: falló el primer guardado. */
+  sinGuardar = false;
 
   constructor(
     private almacen: Almacen,
@@ -36,7 +38,7 @@ export class Tienda {
       try {
         almacen.setItem(clave, JSON.stringify(this.actual));
       } catch {
-        /* se avisará al primer cambio */
+        this.sinGuardar = true;
       }
     } else {
       this.actual = interpretar(crudo);
@@ -46,7 +48,7 @@ export class Tienda {
         try {
           almacen.setItem(clave, texto);
         } catch {
-          /* idem */
+          this.sinGuardar = true;
         }
     }
   }
@@ -74,6 +76,7 @@ export class Tienda {
     }
     this.actual = s;
     this.hayCambiosFuera = false;
+    this.sinGuardar = false;
     this.avisar();
     return true;
   }
@@ -167,11 +170,22 @@ export class Tienda {
       : { ok: false, causa: "guardado", motivo: SIN_ESPACIO };
   }
 
-  /** Todo o nada: la copia se valida entera antes de tocar lo guardado. */
-  restaurar(crudo: string): Respuesta {
-    let s: Snapshot;
+  /** Lee la copia sin escribir nada, para mostrar qué trae antes de confirmar. */
+  revisarCopia(
+    crudo: string,
+  ): { ok: true; detalle: string } | { ok: false; causa: "invalido"; motivo: string } {
+    const s = this.leerCopia(crudo);
+    if ("motivo" in s) return s;
+    const { encargos, insumos, recetas } = s.entidades;
+    return {
+      ok: true,
+      detalle: `${encargos.length} encargos, ${insumos.length} insumos y ${recetas.length} recetas`,
+    };
+  }
+
+  private leerCopia(crudo: string): Snapshot | { ok: false; causa: "invalido"; motivo: string } {
     try {
-      s = interpretar(crudo);
+      return interpretar(crudo);
     } catch (e) {
       if (!(e instanceof DatosInvalidos)) throw e;
       return {
@@ -180,7 +194,12 @@ export class Tienda {
         motivo: `La copia no se restauró y tus datos siguen igual. ${e.message}.`,
       };
     }
-    return this.reemplazar(s);
+  }
+
+  /** Todo o nada: la copia se valida entera antes de tocar lo guardado. */
+  restaurar(crudo: string): Respuesta {
+    const s = this.leerCopia(crudo);
+    return "motivo" in s ? s : this.reemplazar(s);
   }
 
   reiniciar = () => this.reemplazar(this.semilla());

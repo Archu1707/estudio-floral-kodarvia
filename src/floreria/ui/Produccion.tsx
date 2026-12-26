@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { contextoDe, buscar, faltantesDePieza } from "../calculo";
+import { contextoDe, buscar, faltantesDePieza, hojaDeCubeta } from "../calculo";
 import { ETAPAS } from "../comandos";
 import { diaYMes, lunesDe, semanaTexto } from "../fechas";
+import { conUnidad, numero } from "../formato";
 import type { Encargo, Pieza } from "../tipos";
 import { useComando, useFloreria } from "./contexto";
 import { semanaProxima } from "./frases";
@@ -27,7 +28,7 @@ export function Produccion() {
       {!encargos.length && (
         <Hoja>
           <p>
-            Nada que armar en la semana del {semanaTexto(semana)}. Las bodas aparecen aquí al
+            Nada que armar en la semana del {semanaTexto(semana)}. Las bodas aparecen acá al
             confirmarse.
           </p>
         </Hoja>
@@ -66,7 +67,40 @@ function Mesa({ e }: { e: Encargo }) {
           <Tarjeta key={p.id} e={e} p={p} />
         ))}
       </ul>
+      <Cubeta e={e} />
     </Hoja>
+  );
+}
+
+/** La hoja que se pega en la cubeta: cantidades anotadas y tachadas a medida que se arma. */
+function Cubeta({ e }: { e: Encargo }) {
+  const { ent } = useFloreria();
+  return (
+    <details className="border-t border-linea pt-2">
+      <summary className="py-2 text-verde underline underline-offset-4">Hoja de la cubeta</summary>
+      <p className="text-sm text-tenue">Lo que falta poner en las piezas, sin contar la merma.</p>
+      <ul className="mt-2 grid gap-x-8 sm:grid-cols-2">
+        {hojaDeCubeta(e, ent).map(({ insumo: i, total, restan }) => (
+          <li
+            key={i.id}
+            className="flex items-baseline justify-between gap-3 border-b border-dashed border-linea py-2"
+          >
+            <span className={cx(restan === 0 && "text-tenue line-through")}>{i.nombre}</span>
+            <span className="text-right tabular-nums">
+              {restan < total && (
+                <s className="mr-2 text-tenue">
+                  <span className="sr-only">Eran </span>
+                  {numero(total)}
+                </s>
+              )}
+              <span className={cx("font-medium", restan ? "text-ocre-tinta" : "text-verde")}>
+                {restan ? conUnidad(restan, i.unidad) : "Listo"}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -142,7 +176,7 @@ function Tarjeta({ e, p }: { e: Encargo; p: Pieza }) {
         )}
         {anterior && (
           <Boton tipo="suave" onClick={() => mover(anterior)}>
-            Regresar a {anterior}
+            Volver a {anterior}
           </Boton>
         )}
         {cuenta && p.hechas < p.cantidad && (

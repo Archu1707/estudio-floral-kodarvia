@@ -281,6 +281,7 @@ export function crearSemilla(hoy = hoyLocal()): Snapshot {
       ["centro-bajo", 11],
       ["arco", 1],
     ]),
+    encargo("Ximena y Leonel", "Jardín", sumarDias(sabado, 70), "Cotizado", []),
   ];
   const de = (pareja: string) => ent.encargos.find((e) => e.pareja === pareja)!;
   de("Ursula y Adrián").motivoCancelacion = "La pareja cambió de fecha y de ciudad";
@@ -308,6 +309,7 @@ export function crearSemilla(hoy = hoyLocal()): Snapshot {
   etapa("Laura y Emilio", "decoracion-auto", "En Lista");
 
   // Los 6 comandos pasan por el mismo motor que usa la app, así que sus eventos y propuestas son reales.
+  // Se aplican una sola vez, al armar la semilla: al abrir la app no se vuelven a ejecutar.
   let snap = base;
   const ayer = sumarDias(hoy, -1);
   let paso = 0;
@@ -331,22 +333,18 @@ export function crearSemilla(hoy = hoyLocal()): Snapshot {
       throw new Error(`Semilla: ${tipo} quedó ${r.estado}${"motivo" in r ? ` (${r.motivo})` : ""}`);
     snap = (r as { snapshot: Snapshot }).snapshot;
   };
-  correr(
-    "CrearEncargo",
-    "Coordinación",
-    {
-      pareja: "Ximena y Leonel",
-      email: "ximena.leonel@example.com",
-      salon: "Jardín",
-      fechaEvento: sumarDias(sabado, 70),
-    },
-    "aplicado",
-  );
   correr("ConfirmarEncargo", "Coordinación", { encargoId: de("Teresa y Javier").id }, "aplicado");
   correr(
     "RegistrarCompra",
     "Taller",
     { semana, insumoId: "peonia", comprado: true, precioReal: 95 },
+    "aplicado",
+  );
+  // La compra propuso subir el catálogo; otra persona lo revisó y lo dejó como estaba.
+  correr(
+    "ResolverPropuesta",
+    "Dirección",
+    { propuestaId: "prop-cmd-semilla-2-peonia", aceptar: false },
     "aplicado",
   );
   const helena = de("Helena y Marco");
@@ -359,14 +357,14 @@ export function crearSemilla(hoy = hoyLocal()): Snapshot {
       preciosReales: Object.fromEntries(
         cotizarEncargo(helena, ent).insumos.map(({ insumoId }) => {
           const p = buscar(INSUMOS, insumoId).precio;
-          return [insumoId, insumoId === "hortensia" ? 74 : insumoId === "rosa-blanca" ? 19 : p];
+          return [insumoId, insumoId === "hortensia" ? 70 : insumoId === "rosa-blanca" ? 19.5 : p];
         }),
       ),
     },
     "aplicado",
   );
   correr(
-    "AjustarCierre",
+    "ProponerAjuste",
     "Dirección",
     { encargoId: helena.id, monto: 650, motivo: "flete de último momento" },
     "aplicado",

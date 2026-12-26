@@ -11,15 +11,16 @@ import type {
   UnidadReceta,
 } from "../tipos";
 import { nuevoId, useBorrador, useComando, useFloreria } from "./contexto";
+import { FichaPropuesta } from "./FichaPropuesta";
 import { Aviso, Boton, Campo, CAMPO, CampoNumero, cx, Hoja, Titulo } from "./piezas";
 
 const PESTAÑAS = ["Insumos", "Recetas", "Costeo"] as const;
 const SIN_CAMBIOS: CambiosCatalogo = {
   insumos: [],
-  insumosEliminados: [],
   recetas: [],
   costeo: null,
 };
+const activos = (xs: Insumo[]) => xs.filter((i) => !i.archivado);
 const poner = <T extends { id: string }>(xs: T[], x: T) =>
   xs.some((y) => y.id === x.id) ? xs.map((y) => (y.id === x.id ? x : y)) : [...xs, x];
 const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -36,7 +37,7 @@ export function Catalogo() {
   const insumos = [
     ...ent.insumos.map((i) => c.insumos.find((x) => x.id === i.id) ?? i),
     ...c.insumos.filter((x) => !ent.insumos.some((i) => i.id === x.id)),
-  ].filter((i) => !c.insumosEliminados.includes(i.id));
+  ];
   const recetas = ent.recetas.map((r) => c.recetas.find((x) => x.id === r.id) ?? r);
   const ctx: Contexto = { insumos, recetas, costeo: c.costeo ?? ent.costeo };
 
@@ -47,14 +48,11 @@ export function Catalogo() {
       insumos: igual(original, i) ? c.insumos.filter((x) => x.id !== i.id) : poner(c.insumos, i),
     });
   };
-  const quitarInsumo = (id: string) =>
-    guardarBorrador({
-      ...c,
-      insumos: c.insumos.filter((x) => x.id !== id),
-      insumosEliminados: ent.insumos.some((i) => i.id === id)
-        ? [...c.insumosEliminados, id]
-        : c.insumosEliminados,
-    });
+  // Uno que todavía no se guardó se descarta; uno guardado se archiva y conserva su historial.
+  const quitarInsumo = (i: Insumo) =>
+    ent.insumos.some((x) => x.id === i.id)
+      ? cambiarInsumo({ ...i, archivado: true })
+      : guardarBorrador({ ...c, insumos: c.insumos.filter((x) => x.id !== i.id) });
   const cambiarReceta = (r: Receta) =>
     guardarBorrador({
       ...c,
@@ -70,7 +68,7 @@ export function Catalogo() {
 
   return (
     <>
-      <Titulo bajada="Lo que cambies aquí mueve los encargos cotizados. Los confirmados conservan sus precios.">
+      <Titulo bajada="Lo que cambies acá mueve los encargos cotizados. Los confirmados conservan sus precios.">
         Catálogo
       </Titulo>
       <Propuestas />
@@ -139,45 +137,29 @@ export function Catalogo() {
 
 function Propuestas() {
   const { ent } = useFloreria();
-  const { enviar, error } = useComando();
-  const abiertas = ent.propuestas.filter((p) => p.estado === "Pendiente");
-  if (!abiertas.length) return null;
+  const precios = ent.propuestas.filter((p) => p.tipo === "precio");
+  const abiertas = precios.filter((p) => p.estado === "Pendiente");
+  const resueltas = precios.filter((p) => p.estado !== "Pendiente").reverse();
+  if (!precios.length) return null;
   return (
     <Hoja className="grid gap-3">
       <h2 className="text-xl">Precios por revisar</h2>
-      {abiertas.map((p) => {
-        const i = ent.insumos.find((x) => x.id === p.insumoId);
-        return (
-          <div
-            key={p.id}
-            className="flex flex-wrap items-center justify-between gap-3 border-t border-linea pt-3"
-          >
-            <div className="min-w-0 flex-1 basis-64">
-              <p className="font-medium">
-                {i?.nombre}: de {pesos(i?.precio ?? p.precioActual, true)} a{" "}
-                <span className="text-ocre-tinta">{pesos(p.precioPropuesto, true)}</span>
-              </p>
-              <p className="text-sm text-tenue">
-                {p.motivo}. {momento(p.fecha)}
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <Boton
-                onClick={() => enviar("ResolverPropuesta", { propuestaId: p.id, aceptar: true })}
-              >
-                Aceptar
-              </Boton>
-              <Boton
-                tipo="suave"
-                onClick={() => enviar("ResolverPropuesta", { propuestaId: p.id, aceptar: false })}
-              >
-                Rechazar
-              </Boton>
-            </div>
+      {!abiertas.length && <p className="text-tenue">No hay precios pendientes de revisión.</p>}
+      {abiertas.map((p) => (
+        <FichaPropuesta key={p.id} p={p} />
+      ))}
+      {resueltas.length > 0 && (
+        <details>
+          <summary className="py-2 text-verde underline underline-offset-4">
+            Ver las ya resueltas ({resueltas.length})
+          </summary>
+          <div className="grid gap-3">
+            {resueltas.map((p) => (
+              <FichaPropuesta key={p.id} p={p} />
+            ))}
           </div>
-        );
-      })}
-      {error && <Aviso>{error}</Aviso>}
+        </details>
+      )}
     </Hoja>
   );
 }
@@ -195,7 +177,7 @@ function Impacto({ antes, despues }: { antes: Contexto; despues: Contexto }) {
   return (
     <Hoja>
       <h2 className="text-xl">Costo por pieza</h2>
-      <p className="text-sm text-tenue">Se recalcula mientras escribes.</p>
+      <p className="text-sm text-tenue">Se recalcula mientras escribís.</p>
       <ul className="mt-2 divide-y divide-linea" aria-live="polite">
         {despues.recetas.map((r) => {
           const costo = seguro(() => costoPieza(r, despues));
@@ -233,12 +215,13 @@ function Insumos({
 }: {
   ctx: Contexto;
   onCambio: (i: Insumo) => void;
-  onQuitar: (id: string) => void;
+  onQuitar: (i: Insumo) => void;
 }) {
+  const archivados = ctx.insumos.filter((i) => i.archivado);
   return (
     <div className="grid gap-4">
       <ul className="divide-y divide-linea rounded-lg border border-linea bg-papel">
-        {ctx.insumos.map((i) => {
+        {activos(ctx.insumos).map((i) => {
           const usos = ctx.recetas.filter((r) => r.lineas.some((l) => l.insumoId === i.id)).length;
           return (
             <li
@@ -300,17 +283,39 @@ function Insumos({
                 <button
                   type="button"
                   className="min-h-11 text-left text-sm text-vino underline underline-offset-4 sm:w-20"
-                  onClick={() => onQuitar(i.id)}
+                  onClick={() => onQuitar(i)}
                 >
-                  Quitar<span className="sr-only"> {i.nombre}</span>
+                  Archivar<span className="sr-only"> {i.nombre}</span>
                 </button>
               )}
             </li>
           );
         })}
       </ul>
+      {archivados.length > 0 && (
+        <div className="grid gap-1">
+          <h2 className="text-xl">Archivados</h2>
+          <p className="text-sm text-tenue">
+            No aparecen en recetas ni listas. Sus compras y cierres se conservan.
+          </p>
+          <ul>
+            {archivados.map((i) => (
+              <li key={i.id} className="flex items-center justify-between gap-3">
+                {i.nombre}
+                <button
+                  type="button"
+                  className="min-h-11 text-sm text-verde underline underline-offset-4"
+                  onClick={() => onCambio({ ...i, archivado: false })}
+                >
+                  Recuperar<span className="sr-only"> {i.nombre}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm text-tenue">Añadir insumo que se compra por</span>
+        <span className="text-sm text-tenue">Agregar insumo que se compra por</span>
         {(["tallo", "pieza", "m", "kg"] as UnidadInventario[]).map((unidad) => (
           <Boton
             key={unidad}
@@ -341,7 +346,7 @@ function Recetas({ ctx, onCambio }: { ctx: Contexto; onCambio: (r: Receta) => vo
       {ctx.recetas.map((r) => {
         const linea = (k: number, cambio: Partial<Receta["lineas"][number]>) =>
           onCambio({ ...r, lineas: r.lineas.map((l, j) => (j === k ? { ...l, ...cambio } : l)) });
-        const libre = ctx.insumos.find((i) => !r.lineas.some((l) => l.insumoId === i.id));
+        const libre = activos(ctx.insumos).find((i) => !r.lineas.some((l) => l.insumoId === i.id));
         return (
           <details key={r.id} className="rounded-lg border border-linea bg-papel">
             <summary className="min-h-11 px-4 py-3">
@@ -392,7 +397,7 @@ function Recetas({ ctx, onCambio }: { ctx: Contexto; onCambio: (r: Receta) => vo
                           });
                         }}
                       >
-                        {ctx.insumos
+                        {activos(ctx.insumos)
                           .filter(
                             (x) =>
                               x.id === l.insumoId || !r.lineas.some((y) => y.insumoId === x.id),
@@ -446,7 +451,7 @@ function Recetas({ ctx, onCambio }: { ctx: Contexto; onCambio: (r: Receta) => vo
                     })
                   }
                 >
-                  Añadir insumo a la receta
+                  Agregar insumo a la receta
                 </Boton>
               )}
             </div>

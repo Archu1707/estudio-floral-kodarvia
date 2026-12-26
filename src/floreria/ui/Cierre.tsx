@@ -1,9 +1,11 @@
-import { useState } from "react";
 import { cotizarEncargo, contextoDe, buscar, resumenCierre, type FilaCierre } from "../calculo";
-import { diaYMes, lunesDe, momento } from "../fechas";
+import { reconstruirCaso } from "../conciliacion";
+import { diaYMes, lunesDe } from "../fechas";
 import { diferencia, numero, pct, pesos } from "../formato";
 import type { Encargo } from "../tipos";
 import { useBorrador, useComando, useFloreria } from "./contexto";
+import { FichaPropuesta } from "./FichaPropuesta";
+import { TablaConciliacion } from "./Rastro";
 import {
   Aviso,
   Boton,
@@ -28,7 +30,7 @@ export function Cierre({ id }: { id: string | undefined }) {
   const cerrados = ent.encargos.filter((x) => x.estado === "Cerrado").sort(orden);
   return (
     <>
-      <Titulo bajada="Anota lo que de verdad costó cada boda y compáralo con lo previsto.">
+      <Titulo bajada="Anotá lo que de verdad costó cada boda y comparalo con lo previsto.">
         Cierre
       </Titulo>
       <section className="grid gap-2">
@@ -38,7 +40,7 @@ export function Cierre({ id }: { id: string | undefined }) {
         ) : (
           <Hoja>
             <p>
-              No hay bodas montadas esperando cierre. Llegan aquí cuando Producción monta todas sus
+              No hay bodas montadas esperando cierre. Llegan acá cuando Producción monta todas sus
               piezas.
             </p>
           </Hoja>
@@ -140,6 +142,15 @@ function Ficha({ e }: { e: Encargo }) {
           <Titulo bajada={`${diaYMes(e.fechaEvento)}, ${e.salon}`}>Cierre de {e.pareja}</Titulo>
           <ChipEstado estado={e.estado} />
         </div>
+        <p
+          aria-live="polite"
+          className={cx(
+            "font-titulo text-2xl font-semibold",
+            r.margenRealPct < r.margenPrevistoPct - 0.05 ? "text-vino" : "text-verde",
+          )}
+        >
+          {fraseDeMargen(r.margenPrevistoPct, r.margenRealPct, abierta)}
+        </p>
       </div>
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_20rem]">
         <Hoja>
@@ -238,6 +249,7 @@ function Ficha({ e }: { e: Encargo }) {
           )}
         </aside>
       </div>
+      {!abierta && <Conciliacion e={e} />}
       <a href="#/cierre" className={cx(BOTON.suave, "justify-self-start")}>
         Volver a la lista
       </a>
@@ -306,49 +318,86 @@ function Fila({
 }
 
 function Ajustes({ e }: { e: Encargo }) {
+  const { ent } = useFloreria();
   const { enviar, error } = useComando();
-  const [monto, setMonto] = useState(NaN);
-  const [motivo, setMotivo] = useState("");
+  const [borrador, setBorrador] = useBorrador<{ monto: number | null; motivo: string }>(
+    `ajuste.${e.id}`,
+  );
+  const v = borrador ?? { monto: null, motivo: "" };
+  const propuestas = ent.propuestas.filter((p) => p.tipo === "ajuste" && p.registroId === e.id);
+  const pendiente = propuestas.some((p) => p.estado === "Pendiente");
   return (
     <Hoja className="grid gap-3">
       <h2 className="text-xl">Ajustes al costo</h2>
-      {e.cierre!.ajustes.map((a) => (
-        <p key={a.id}>
-          <span className="font-medium text-ocre-tinta">
-            {diferencia(a.monto, (n) => pesos(n, true))}
-          </span>{" "}
-          {a.motivo}
-          <span className="block text-sm text-tenue">{momento(a.fecha)}</span>
-        </p>
+      <p className="text-sm text-tenue">
+        El cierre no se reescribe. Una corrección se propone, se revisa y, si se acepta, se suma
+        aparte.
+      </p>
+      {propuestas.map((p) => (
+        <FichaPropuesta key={p.id} p={p} />
       ))}
-      <form
-        className="grid gap-3"
-        onSubmit={(ev) => {
-          ev.preventDefault();
-          if (enviar("AjustarCierre", { encargoId: e.id, monto, motivo })) {
-            setMonto(NaN);
-            setMotivo("");
-          }
-        }}
-      >
-        <Campo etiqueta="Monto en pesos" ayuda="Usa un número negativo si el costo bajó">
-          {(id) => <CampoNumero id={id} inputMode="text" valor={monto} onCambio={setMonto} />}
-        </Campo>
-        <Campo etiqueta="Motivo">
-          {(id) => (
-            <input
-              id={id}
-              className={CAMPO}
-              value={motivo}
-              onChange={(ev) => setMotivo(ev.target.value)}
-            />
-          )}
-        </Campo>
-        {error && <Aviso>{error}</Aviso>}
-        <Boton tipo="suave" type="submit">
-          Registrar ajuste
-        </Boton>
-      </form>
+      {!pendiente && (
+        <form
+          className="grid gap-3 border-t border-linea pt-3"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            const datos = { encargoId: e.id, monto: v.monto ?? NaN, motivo: v.motivo };
+            if (enviar("ProponerAjuste", datos)) setBorrador(null);
+          }}
+        >
+          <Campo etiqueta="Monto en pesos" ayuda="Usá un número negativo si el costo bajó">
+            {(id) => (
+              <CampoNumero
+                id={id}
+                inputMode="text"
+                valor={v.monto ?? NaN}
+                onCambio={(n) => setBorrador({ ...v, monto: Number.isNaN(n) ? null : n })}
+              />
+            )}
+          </Campo>
+          <Campo etiqueta="Motivo">
+            {(id) => (
+              <input
+                id={id}
+                className={CAMPO}
+                value={v.motivo}
+                onChange={(ev) => setBorrador({ ...v, motivo: ev.target.value })}
+              />
+            )}
+          </Campo>
+          {error && <Aviso>{error}</Aviso>}
+          <Boton tipo="suave" type="submit">
+            Proponer ajuste
+          </Boton>
+        </form>
+      )}
     </Hoja>
   );
+}
+
+/** El caso rehecho desde sus eventos, contra lo que muestra la ficha. */
+function Conciliacion({ e }: { e: Encargo }) {
+  const { snap } = useFloreria();
+  const filas = reconstruirCaso(snap, e.id);
+  return (
+    <Hoja>
+      <h2 className="text-xl">Conciliación con la bitácora</h2>
+      {filas ? (
+        <TablaConciliacion filas={filas} a="Eventos" b="Ficha" />
+      ) : (
+        <p className="text-tenue">
+          Sin datos: este encargo es un antecedente y no tiene eventos registrados para rehacerlo.
+        </p>
+      )}
+    </Hoja>
+  );
+}
+
+/** «Esta boda salió 6 puntos por debajo del margen.» */
+function fraseDeMargen(previsto: number, real: number, abierta: boolean) {
+  const puntos = Math.round((real - previsto) * 10) / 10;
+  const sale = abierta ? "Con estos precios, esta boda queda" : "Esta boda salió";
+  if (!puntos) return `${sale} justo en el margen previsto.`;
+  const n = Math.abs(puntos);
+  return `${sale} ${numero(n)} ${n === 1 ? "punto" : "puntos"} por ${puntos < 0 ? "debajo" : "encima"} del margen.`;
 }

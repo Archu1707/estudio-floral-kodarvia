@@ -1,3 +1,5 @@
+import { ZONA_HORARIA } from "./config";
+
 /** Fechas de calendario como texto AAAA-MM-DD; se operan en UTC para que el horario de verano no mueva días. */
 const aUTC = (f: string) => {
   const [a, m, d] = f.split("-").map(Number);
@@ -6,8 +8,17 @@ const aUTC = (f: string) => {
 const deUTC = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const DIA = 86_400_000;
 
-export const fechaLocal = (d: Date): string =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const PARTES = new Intl.DateTimeFormat("en-US", {
+  timeZone: ZONA_HORARIA,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+/** Día del calendario del estudio en ese instante. */
+export const fechaLocal = (d: Date): string => {
+  const p = Object.fromEntries(PARTES.formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p["year"]}-${p["month"]}-${p["day"]}`;
+};
 export const hoy = () => fechaLocal(new Date());
 
 export const esFecha = (v: unknown): v is string =>
@@ -44,6 +55,8 @@ export const mesCorto = (m: string) => MES_CORTO.format(aUTC(`${m}-01`));
 export const semanaTexto = (lunes: string) =>
   `${fechaCorta(lunes)} al ${fechaCorta(sumarDias(lunes, 6))}`;
 export const momento = (iso: string) =>
-  new Intl.DateTimeFormat("es-MX", { dateStyle: "medium", timeStyle: "short" }).format(
-    new Date(iso),
-  );
+  new Intl.DateTimeFormat("es-MX", {
+    timeZone: ZONA_HORARIA,
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(iso));

@@ -49,7 +49,7 @@ export function Encargos() {
           <p className="max-w-prose">
             Aún no hay encargos.{" "}
             {puede
-              ? "Abre el primero con la pareja, el salón y la fecha."
+              ? "Abrí el primero con la pareja, el salón y la fecha."
               : "Coordinación abre el primero."}
           </p>
           {nuevo}

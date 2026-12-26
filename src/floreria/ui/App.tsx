@@ -43,7 +43,7 @@ function abrir(): Arranque {
       error:
         e instanceof DatosInvalidos
           ? e.message
-          : "Este navegador no permite guardar datos. Revisa si bloquea el almacenamiento del sitio",
+          : "Este navegador no permite guardar datos. Revisá si bloquea el almacenamiento del sitio",
       crudo,
     };
   }
@@ -78,7 +78,7 @@ function Marco() {
       <Aviso tono="nota">
         <div className="flex flex-wrap items-center gap-3">
           <p className="min-w-0 flex-1 basis-60">
-            Otra pestaña guardó cambios. Actualiza para seguir; lo que estás escribiendo se
+            Otra pestaña guardó cambios. Actualizá para seguir; lo que estás escribiendo se
             conserva.
           </p>
           <Boton
@@ -96,9 +96,19 @@ function Marco() {
     </div>
   );
 
+  const sinGuardar = tienda.sinGuardar && (
+    <div className="mx-auto w-full max-w-6xl px-4 pt-4">
+      <Aviso>
+        Este navegador no pudo guardar los datos. Lo que ves se pierde al cerrar la pestaña. Liberá
+        espacio o permití el almacenamiento del sitio.
+      </Aviso>
+    </div>
+  );
+
   if (!actual || !rol)
     return (
       <>
+        {sinGuardar}
         {aviso}
         <Inicio />
       </>

@@ -2,8 +2,11 @@ import { useState } from "react";
 import { hoy, mesCorto, mesDe, nombreMes } from "../fechas";
 import { diferencia, numero, pct, pesos, SIN_DATOS } from "../formato";
 import { calcularMetricas, serieMensual, ultimosMeses } from "../metricas";
+import { aCsv, conciliarPanel, filasDeExportacion } from "../conciliacion";
+import { descargar } from "./archivos";
 import { useFloreria } from "./contexto";
-import { Campo, CAMPO, ChipEstado, Cifra, cx, Hoja, Titulo } from "./piezas";
+import { TablaConciliacion } from "./Rastro";
+import { Boton, Campo, CAMPO, ChipEstado, Cifra, cx, Hoja, Titulo } from "./piezas";
 
 export function Metricas() {
   const { ent } = useFloreria();
@@ -12,7 +15,8 @@ export function Metricas() {
   const [periodo, setPeriodo] = useState(
     () => [...meses].reverse().find((m) => calcularMetricas(ent, [m]).cerrados) ?? actual,
   );
-  const m = calcularMetricas(ent, periodo === "6" ? meses : [periodo]);
+  const rango = periodo === "6" ? meses : [periodo];
+  const m = calcularMetricas(ent, rango);
   const serie = serieMensual(ent, actual);
   const horas = (v: number | null) => (v === null ? SIN_DATOS : `${numero(v)} h`);
   const filas: [string, number | null, number | null, (v: number | null) => string, boolean][] = [
@@ -82,7 +86,7 @@ export function Metricas() {
                   {d === null
                     ? SIN_DATOS
                     : n === "Margen %"
-                      ? `${diferencia(d, (v) => pct(v).replace(" %", ""))} pts`
+                      ? `${diferencia(d, (v) => pct(v).replace(/\s%/, ""))} pts`
                       : diferencia(d, f)}
                 </span>,
               ];
@@ -109,10 +113,8 @@ export function Metricas() {
       <Hoja>
         <h2 className="text-xl">Facturado y costo real, últimos 6 meses</h2>
         <Grafica serie={serie} />
-        <details className="mt-3">
-          <summary className="py-2 text-verde underline underline-offset-4">
-            Ver los números y los encargos por mes
-          </summary>
+        <div className="mt-6">
+          <h3 className="text-lg">Encargos por mes</h3>
           <Tabla
             cabeza={["Mes", "Facturado", "Costo real", "Encargos"]}
             filas={serie.map((s) => [
@@ -122,7 +124,7 @@ export function Metricas() {
               s.encargos ? String(s.encargos) : SIN_DATOS,
             ])}
           />
-        </details>
+        </div>
       </Hoja>
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
@@ -182,6 +184,34 @@ export function Metricas() {
           )}
         </Hoja>
       </div>
+      <Hoja className="grid gap-3">
+        <h2 className="text-xl">Conciliación con los encargos</h2>
+        <p className="text-tenue">
+          Compara este panel con la suma, encargo por encargo, del archivo que se descarga con el
+          mismo periodo.
+        </p>
+        {m.encargos ? (
+          <>
+            <TablaConciliacion filas={conciliarPanel(ent, rango)} a="Panel" b="Encargos" />
+            <Boton
+              tipo="suave"
+              className="justify-self-start"
+              onClick={() =>
+                descargar(
+                  // La marca inicial hace que Excel lea bien los acentos.
+                  `\uFEFF${aCsv(filasDeExportacion(ent, rango))}`,
+                  `encargos-${periodo === "6" ? `${rango[0]}-a-${actual}` : periodo}.csv`,
+                  "text/csv;charset=utf-8",
+                )
+              }
+            >
+              Descargar encargos (CSV)
+            </Boton>
+          </>
+        ) : (
+          <p className="text-tenue">{SIN_DATOS}</p>
+        )}
+      </Hoja>
     </>
   );
 }
@@ -252,7 +282,7 @@ function Grafica({ serie }: { serie: ReturnType<typeof serieMensual> }) {
             {pesos(visto.costoReal)}
           </>
         ) : (
-          <span className="text-tenue">Pasa o toca un mes para ver sus cifras.</span>
+          <span className="text-tenue">Pasá o tocá un mes para ver sus cifras.</span>
         )}
       </p>
       <div className="relative ml-10 h-56">

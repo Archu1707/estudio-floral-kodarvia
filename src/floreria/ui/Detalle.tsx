@@ -12,6 +12,8 @@ import { diasEntre, fechaLarga, hoy, momento } from "../fechas";
 import { conUnidad, numero, pesos, pct } from "../formato";
 import type { Encargo } from "../tipos";
 import { nuevoId, useBorrador, useComando, useFloreria } from "./contexto";
+import { copiarTexto } from "./archivos";
+import { Rastro } from "./Rastro";
 import {
   Aviso,
   Boton,
@@ -123,7 +125,7 @@ export function Detalle({ id }: { id: string }) {
           <h2 className="mb-3 text-xl">Piezas</h2>
           {editable && (
             <div className="mb-5 grid gap-2">
-              <p className="text-sm text-tenue">Toca una pieza para añadirla:</p>
+              <p className="text-sm text-tenue">Tocá una pieza para agregarla:</p>
               <div className="flex flex-wrap gap-2">
                 {ent.recetas.map((r) => (
                   <button
@@ -174,14 +176,7 @@ export function Detalle({ id }: { id: string }) {
             </div>
           )}
           {contables.length > 0 && e.estado !== "Cancelado" && (
-            <a
-              className={BOTON.suave}
-              target="_blank"
-              rel="noreferrer"
-              href={`https://wa.me/?text=${encodeURIComponent(mensaje(e, q, ctx))}`}
-            >
-              Compartir por WhatsApp
-            </a>
+            <Compartir texto={mensaje(e, q, ctx)} />
           )}
           {editable && contables.length > 0 && (
             <Boton
@@ -236,10 +231,7 @@ export function Detalle({ id }: { id: string }) {
         <ul className="grid gap-2">
           {historia.map((h) => (
             <li key={h.id}>
-              {h.resumen}
-              <span className="block text-sm text-tenue">
-                {momento(h.fecha)}, {h.rol}
-              </span>
+              <Rastro e={h} />
             </li>
           ))}
           <li>
@@ -295,7 +287,7 @@ function RenglonPieza({
             <Boton
               tipo="suave"
               className="w-11 px-0"
-              aria-label={`Añadir una unidad de ${receta.nombre}`}
+              aria-label={`Agregar una unidad de ${receta.nombre}`}
               onClick={() => onCantidad((valida(p.cantidad) ? p.cantidad : 0) + 1)}
             >
               +
@@ -386,7 +378,8 @@ function Resumen({
     return (
       <Hoja>
         <p>
-          Añade piezas para ver el costo. El encargo mínimo es de {pesos(ctx.costeo.minimoEncargo)}.
+          Agregá piezas para ver el costo. El encargo mínimo es de {pesos(ctx.costeo.minimoEncargo)}
+          .
         </p>
       </Hoja>
     );
@@ -420,6 +413,45 @@ function Resumen({
         />
         <Par k="Saldo" v={pesos(q.total - (e.anticipo?.monto ?? q.anticipo))} />
       </dl>
+    </div>
+  );
+}
+
+/** Prepara el texto; enviarlo siempre lo hace la persona. */
+function Compartir({ texto }: { texto: string }) {
+  const [copiado, setCopiado] = useState<{ texto: string; bien: boolean } | null>(null);
+  const visto = copiado?.texto === texto ? copiado : null;
+  return (
+    <div className="grid gap-2">
+      <a
+        className={BOTON.suave}
+        target="_blank"
+        rel="noreferrer"
+        href={`https://wa.me/?text=${encodeURIComponent(texto)}`}
+      >
+        Compartir por WhatsApp
+      </a>
+      <Boton
+        tipo="suave"
+        onClick={async () => setCopiado({ texto, bien: await copiarTexto(texto) })}
+      >
+        Copiar texto
+      </Boton>
+      {visto?.bien && <Aviso tono="bien">Texto copiado. Pegalo donde quieras enviarlo.</Aviso>}
+      {visto && !visto.bien && (
+        <Campo etiqueta="No se pudo copiar solo. Copialo desde acá:">
+          {(id) => (
+            <textarea
+              id={id}
+              readOnly
+              rows={8}
+              className={CAMPO}
+              value={texto}
+              onFocus={(ev) => ev.target.select()}
+            />
+          )}
+        </Campo>
+      )}
     </div>
   );
 }

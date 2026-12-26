@@ -13,7 +13,7 @@ export const pesos = (v: number | null, centavos = false) =>
       ? "—"
       : conSigno(Math.abs(v) < 0.005 ? 0 : v, (centavos ? P2 : P0).format(Math.abs(v)));
 export const pct = (v: number | null) =>
-  v === null ? SIN_DATOS : `${v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)} %`;
+  v === null ? SIN_DATOS : `${v <= -0.05 ? "−" : ""}${Math.abs(v).toFixed(1)}\u00a0%`;
 export const numero = (v: number) => N.format(v);
 export const diferencia = (v: number, f: (n: number) => string) => (v > 0.005 ? `+${f(v)}` : f(v));
 

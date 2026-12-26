@@ -173,6 +173,10 @@ function Renglon({ l, semana }: { l: LineaCompra; semana: string }) {
             {conUnidad(l.unidades, i.unidad)} con merma, paquete de {numero(i.paquete)}. Estimado{" "}
             {pesos(l.estimado)}
           </p>
+          <p className="text-sm text-tenue">
+            Comprado {conUnidad(l.compradas, i.unidad)}, apartado para armar{" "}
+            {conUnidad(l.apartadas, i.unidad)}, ya usado {conUnidad(l.usadas, i.unidad)}
+          </p>
         </div>
         <div className="grid grid-cols-2 items-end gap-3 sm:contents">
           <Campo etiqueta={`Precio real por ${i.unidad}`}>

@@ -3,7 +3,9 @@ import { CLAVE_DATOS } from "../config";
 import { hoy, momento } from "../fechas";
 import type { Respuesta } from "../tienda";
 import type { TipoComando } from "../tipos";
+import { descargar } from "./archivos";
 import { useFloreria } from "./contexto";
+import { Rastro } from "./Rastro";
 import { Aviso, Boton, BOTON, BotonConfirmar, cx, Hoja, Titulo } from "./piezas";
 
 const NOMBRE: Record<TipoComando, string> = {
@@ -16,17 +18,10 @@ const NOMBRE: Record<TipoComando, string> = {
   MoverPieza: "Mover pieza",
   ContarUnidades: "Contar unidades",
   CerrarEncargo: "Cerrar encargo",
-  AjustarCierre: "Ajustar cierre",
+  ProponerAjuste: "Proponer ajuste",
   GuardarCatalogo: "Guardar catálogo",
   ResolverPropuesta: "Resolver propuesta",
 };
-
-function descargar(texto: string, nombre: string) {
-  const url = URL.createObjectURL(new Blob([texto], { type: "application/json" }));
-  const a = Object.assign(document.createElement("a"), { href: url, download: nombre });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 export function Datos() {
   const { tienda, snap } = useFloreria();
@@ -34,10 +29,11 @@ export function Datos() {
   const [cuantos, setCuantos] = useState(20);
   const contar = (r: Respuesta, bien: string) =>
     setAviso(r.ok ? { bien: true, texto: bien } : { bien: false, texto: r.motivo });
+  const [copia, setCopia] = useState<{ texto: string; detalle: string } | null>(null);
   const comandos = [...snap.comandos].reverse();
   return (
     <>
-      <Titulo bajada="Todo vive en este navegador. Si borras sus datos o cambias de dispositivo, solo queda lo que hayas descargado.">
+      <Titulo bajada="Todo vive en este navegador. Si borrás sus datos o cambiás de dispositivo, solo queda lo que hayas descargado.">
         Datos y bitácora
       </Titulo>
       {aviso && <Aviso tono={aviso.bien ? "bien" : "alerta"}>{aviso.texto}</Aviso>}
@@ -64,7 +60,10 @@ export function Datos() {
                 if (!archivo) return;
                 const texto = await archivo.text().catch(() => "");
                 campo.value = "";
-                contar(tienda.restaurar(texto), "Copia restaurada completa.");
+                // Primero se revisa entera; reemplazar lo actual pide una confirmación aparte.
+                const r = tienda.revisarCopia(texto);
+                setCopia(r.ok ? { texto, detalle: r.detalle } : null);
+                setAviso(r.ok ? null : { bien: false, texto: r.motivo });
               }}
             />
           </label>
@@ -81,6 +80,29 @@ export function Datos() {
             Vaciar encargos
           </BotonConfirmar>
         </div>
+        {copia && (
+          <div
+            role="group"
+            aria-label="Confirmar restauración"
+            className="flex flex-wrap items-center gap-2 rounded-md bg-vino-claro p-3"
+          >
+            <p className="w-full text-vino">
+              La copia está completa: {copia.detalle}. Si seguís, reemplaza todo lo que hay ahora.
+            </p>
+            <Boton
+              tipo="alerta"
+              onClick={() => {
+                contar(tienda.restaurar(copia.texto), "Copia restaurada completa.");
+                setCopia(null);
+              }}
+            >
+              Sí, restaurar
+            </Boton>
+            <Boton tipo="suave" onClick={() => setCopia(null)}>
+              No
+            </Boton>
+          </div>
+        )}
         <p className="text-sm text-tenue">
           Restaurar reemplaza todo lo actual. Una copia dañada o incompleta se rechaza entera y no
           cambia nada.
@@ -108,16 +130,14 @@ export function Datos() {
                   {c.estado === "aplicado" ? "Aplicado" : "Rechazado"}
                 </span>
                 <span className="text-sm text-tenue">
-                  {momento(c.fecha)}, {c.rol}
+                  {momento(c.fecha)}, {c.actor}, {c.rol}, sobre la revisión {c.revisionEsperada}
                 </span>
               </div>
               {c.motivo && <p className="text-vino">{c.motivo}</p>}
               {snap.eventos
                 .filter((e) => e.comandoId === c.id)
                 .map((e) => (
-                  <p key={e.id} className="text-tenue">
-                    {e.resumen}
-                  </p>
+                  <Rastro key={e.id} e={e} firma={false} />
                 ))}
             </li>
           ))}
@@ -149,8 +169,8 @@ export function DatosDañados({
       {crudo !== null && (
         <>
           <p>
-            No se ha borrado nada. Descarga primero lo que hay guardado y después, si quieres,
-            empieza de nuevo con los datos de ejemplo.
+            No se ha borrado nada. Descargá primero lo que hay guardado y después, si querés, empezá
+            de nuevo con los datos de ejemplo.
           </p>
           <Boton
             className="justify-self-start"

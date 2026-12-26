@@ -8,15 +8,17 @@ import {
   faltantesDePieza,
   listaDeCompras,
   precioSugerido,
+  hojaDeCubeta,
   resumenCierre,
 } from "./calculo";
 import { COSTEO, INSUMOS, RECETAS } from "./catalogo";
 import { aplicar } from "./comandos";
-import { diaSemana, hoy, lunesDe, mesDe, sumarDias } from "./fechas";
+import { aCsv, conciliarPanel, filasDeExportacion, reconstruirCaso } from "./conciliacion";
+import { diaSemana, fechaLocal, hoy, lunesDe, mesDe, sumarDias } from "./fechas";
 import { pct } from "./formato";
 import { calcularMetricas, serieMensual, ultimosMeses } from "./metricas";
 import { crearSemilla } from "./semilla";
-import { interpretar, validar, type SnapshotV1 } from "./snapshot";
+import { interpretar, validar } from "./snapshot";
 import { Tienda, type Almacen } from "./tienda";
 import type { Cargas, Comando, Encargo, Insumo, Receta, Rol, Snapshot, TipoComando } from "./tipos";
 
@@ -130,6 +132,48 @@ describe("briefing", () => {
   });
 });
 
+describe("escenario del encargo", () => {
+  const ctx = { insumos: INSUMOS, recetas: RECETAS, costeo: COSTEO };
+  const s = crearSemilla(HOY);
+  const boda: Encargo = {
+    ...clon(s.entidades.encargos.find((e) => e.estado === "Montado" || e.estado === "Cerrado")!),
+    piezas: (
+      [
+        ["ramo-novia", 1],
+        ["centro-alto", 15],
+        ["arco", 1],
+        ["corsage", 6],
+      ] as const
+    ).map(([recetaId, cantidad], i) => ({
+      id: `p${i}`,
+      recetaId,
+      cantidad,
+      etapa: "Montada",
+      hechas: cantidad,
+    })),
+    congelado: { fecha: AHORA, ...ctx },
+  };
+  it("ramo, 15 centros altos, arco y 6 corsages dan las cantidades y el precio del brief", () => {
+    const q = cotizarEncargo(boda, s.entidades);
+    const neta = (id: string) => q.insumos.find((i) => i.insumoId === id)!.neta;
+    expect(["rosa-blanca", "eucalipto", "lisianthus", "espuma"].map(neta)).toEqual([
+      237, 86, 36, 27,
+    ]);
+    expect(q.horas).toBe(26.5);
+    expect(q.total).toBe(36290);
+    expect(Math.round(q.margenPct)).toBe(45);
+  });
+  it("rosas 18 % más caras bajan el margen real a 42 %", () => {
+    const r = resumenCierre(boda, s.entidades, {
+      preciosReales: { "rosa-blanca": 18 * 1.18 },
+      horasReales: 26.5,
+      ajustes: [],
+    });
+    expect(r.filas.find((f) => f.id === "rosa-blanca")!.diferenciaPct).toBeCloseTo(18);
+    expect(Math.round(r.margenRealPct)).toBe(42);
+  });
+});
+
 describe("semilla", () => {
   const s = crearSemilla(HOY);
   const e = s.entidades.encargos;
@@ -142,10 +186,22 @@ describe("semilla", () => {
       ...Array(5).fill("aplicado"),
       "rechazado",
     ]);
-    expect(s.entidades.propuestas).toHaveLength(2);
+    // Los aplicados tienen revisiones consecutivas y el rechazado no dejó ningún evento.
+    const aplicados = s.comandos.filter((c) => c.estado === "aplicado");
+    expect(aplicados.map((c) => c.revisionEsperada)).toEqual([0, 1, 2, 3, 4]);
+    expect(s.revision).toBe(5);
+    const rechazado = s.comandos.find((c) => c.estado === "rechazado")!;
+    expect(s.eventos.some((v) => v.comandoId === rechazado.id)).toBe(false);
+    expect(s.entidades.propuestas.map((p) => [p.tipo, p.estado])).toEqual([
+      ["precio", "Rechazada"],
+      ["ajuste", "Pendiente"],
+    ]);
+    const [precio] = s.entidades.propuestas;
+    expect(precio!.creador).not.toBe(precio!.decision!.decisor);
+    expect(s.entidades.insumos.find((i) => i.id === "peonia")!.precio).toBe(85);
     expect(s.comandos.filter((c) => c.tipo === "CerrarEncargo")).toHaveLength(1);
-    expect(s.comandos.filter((c) => c.tipo === "AjustarCierre")).toHaveLength(1);
-    expect(e.flatMap((x) => x.cierre?.ajustes ?? [])).toHaveLength(1);
+    expect(s.comandos.filter((c) => c.tipo === "ProponerAjuste")).toHaveLength(1);
+    expect(e.flatMap((x) => x.cierre?.ajustes ?? [])).toHaveLength(0);
     expect(e.every((x) => x.email.endsWith("@example.com"))).toBe(true);
   });
   it("al menos 3 cerrados con margen real menor al previsto", () => {
@@ -215,7 +271,6 @@ describe("encargos", () => {
     expect(
       hacer(t, "GuardarCatalogo", {
         insumos: [cara],
-        insumosEliminados: [],
         recetas: [{ ...r0, horas: 99 }],
         costeo: null,
       }).ok,
@@ -338,13 +393,10 @@ describe("cierre", () => {
     const helena = s.entidades.encargos.find((e) => e.pareja === "Helena y Marco")!;
     const r = resumenCierre(helena, s.entidades, helena.cierre!);
     const h = r.filas.find((f) => f.id === "hortensia")!;
-    expect(h.real / h.previsto).toBeCloseTo(74 / 65);
-    expect(h.diferenciaPct).toBeCloseTo((74 / 65 - 1) * 100);
+    expect(h.real / h.previsto).toBeCloseTo(70 / 65);
+    expect(h.diferenciaPct).toBeCloseTo((70 / 65 - 1) * 100);
     expect(r.margenReal).toBeCloseTo(
-      r.margenPrevisto -
-        r.filas.reduce((a, f) => a + f.diferencia, 0) -
-        r.manoObra.diferencia -
-        650,
+      r.margenPrevisto - r.filas.reduce((a, f) => a + f.diferencia, 0) - r.manoObra.diferencia,
     );
   });
 });
@@ -367,6 +419,109 @@ describe("métricas", () => {
     const m = calcularMetricas(ent, ["2020-01"]);
     expect([m.facturacion, m.margenRealPct, m.horasReales]).toEqual([null, null, null]);
     expect(pct(m.margenRealPct)).toBe("Sin datos");
+  });
+});
+
+describe("trazabilidad y conciliación", () => {
+  const helena = (t: Tienda) => enc(t, "Helena y Marco");
+  const pendiente = (t: Tienda) =>
+    t.leer().entidades.propuestas.find((p) => p.tipo === "ajuste" && p.estado === "Pendiente")!;
+
+  it("comandos y eventos guardan actor, revisión, valor anterior, valor nuevo y motivo", () => {
+    const t = nueva();
+    const { id } = enc(t, "Julia y Andrés");
+    const rev = t.leer().revision;
+    hacer(t, "CancelarEncargo", { encargoId: id, motivo: "Prueba" }, "Coordinación");
+    const s = t.leer();
+    expect(s.comandos.at(-1)).toMatchObject({
+      tipo: "CancelarEncargo",
+      entidadId: id,
+      revisionEsperada: rev,
+      datos: { encargoId: id, motivo: "Prueba" },
+    });
+    expect(s.comandos.at(-1)!.actor).toBeTruthy();
+    expect(s.eventos.at(-1)).toMatchObject({
+      comandoId: s.comandos.at(-1)!.id,
+      antes: { estado: "Confirmado" },
+      despues: { estado: "Cancelado" },
+      motivo: "Prueba",
+    });
+  });
+  it("un rechazo queda anotado sin mover la revisión ni dejar eventos", () => {
+    const t = nueva();
+    const { revision, eventos, entidades } = t.leer();
+    expect(hacer(t, "CrearEncargo", alta(HOY)).ok).toBe(false);
+    expect(t.leer()).toMatchObject({ revision, eventos, entidades });
+    expect(t.leer().comandos.at(-1)).toMatchObject({ estado: "rechazado" });
+  });
+  it("un ajuste aceptado se vincula a su propuesta y no reescribe el cierre", () => {
+    const t = nueva();
+    const original = clon(helena(t).cierre!);
+    const costo = () => resumenCierre(helena(t), t.leer().entidades, helena(t).cierre!).costoReal;
+    const antes = costo();
+    const p = pendiente(t);
+    expect(hacer(t, "ResolverPropuesta", { propuestaId: p.id, aceptar: true }, "Taller").ok).toBe(
+      false,
+    );
+    expect(hacer(t, "ResolverPropuesta", { propuestaId: p.id, aceptar: true }).ok).toBe(true);
+    expect(costo()).toBeCloseTo(antes + 650);
+    const { ajustes, ...resto } = helena(t).cierre!;
+    const { ajustes: _, ...restoOriginal } = original;
+    expect(resto).toEqual(restoOriginal);
+    expect(ajustes).toMatchObject([{ monto: 650, propuestaId: p.id }]);
+    expect(reconstruirCaso(t.leer(), helena(t).id)!.every((x) => x.coincide)).toBe(true);
+    expect(validar(clon(t.leer()))).toBeTruthy();
+    // Ya resuelta, no se vuelve a decidir.
+    expect(hacer(t, "ResolverPropuesta", { propuestaId: p.id, aceptar: false }).ok).toBe(false);
+  });
+  it("una propuesta sobre un valor que ya cambió no se puede aceptar", () => {
+    const t = nueva();
+    const semana = lunesDe("2027-01-02");
+    const comprar = (precioReal: number) =>
+      hacer(t, "RegistrarCompra", { semana, insumoId: "lisianthus", comprado: true, precioReal });
+    comprar(40);
+    comprar(42);
+    const props = t.leer().entidades.propuestas.filter((p) => p.registroId === "lisianthus");
+    expect(props.map((p) => p.estado)).toEqual(["Reemplazada", "Pendiente"]);
+    const l = t.leer().entidades.insumos.find((i) => i.id === "lisianthus")!;
+    hacer(t, "GuardarCatalogo", { insumos: [{ ...l, precio: 30 }], recetas: [], costeo: null });
+    expect(hacer(t, "ResolverPropuesta", { propuestaId: props[1]!.id, aceptar: true }).ok).toBe(
+      false,
+    );
+    expect(t.leer().entidades.insumos.find((i) => i.id === "lisianthus")!.precio).toBe(30);
+  });
+  it("archivar conserva el insumo y no deja archivar uno en uso", () => {
+    const t = nueva();
+    const { insumos, recetas } = t.leer().entidades;
+    const rosaPalida = insumos.find((i) => i.id === "rosa-palida")!;
+    const archivar = { insumos: [{ ...rosaPalida, archivado: true }], recetas: [], costeo: null };
+    expect(hacer(t, "GuardarCatalogo", archivar).ok).toBe(false);
+    const tocado = recetas.find((r) => r.id === "tocado")!;
+    const lineas = tocado.lineas.filter((l) => l.insumoId !== rosaPalida.id);
+    expect(hacer(t, "GuardarCatalogo", { ...archivar, recetas: [{ ...tocado, lineas }] }).ok).toBe(
+      true,
+    );
+    expect(t.leer().entidades.insumos).toHaveLength(16);
+  });
+  it("el panel, los encargos y la exportación dan lo mismo con el mismo filtro", () => {
+    const { entidades } = crearSemilla(HOY);
+    const meses = ultimosMeses(mesDe(HOY));
+    for (const rango of [meses, ...meses.map((m) => [m])])
+      expect(conciliarPanel(entidades, rango).every((x) => x.coincide)).toBe(true);
+    const csv = aCsv(filasDeExportacion(entidades, meses));
+    expect(csv.split("\r\n")).toHaveLength(calcularMetricas(entidades, meses).encargos + 1);
+    const fila = filasDeExportacion(entidades, meses)[0]!;
+    expect(aCsv([{ ...fila, pareja: '=1+1 "x", y' }])).toContain(`"'=1+1 ""x"", y"`);
+  });
+  it("la hoja de la cubeta baja a medida que se cuentan unidades", () => {
+    const { entidades } = crearSemilla(HOY);
+    const ines = entidades.encargos.find((e) => e.pareja === "Inés y Pablo")!;
+    const hoja = hojaDeCubeta(ines, entidades).find((x) => x.insumo.id === "rosa-blanca")!;
+    // 15 del ramo + 8×10 centros + 2×8 corsages; hechos 6 centros y los 8 corsages.
+    expect(hoja).toMatchObject({ total: 111, restan: 47 });
+  });
+  it("el día se decide con el calendario del estudio", () => {
+    expect(fechaLocal(new Date("2027-01-02T04:00:00Z"))).toBe("2027-01-01");
   });
 });
 
@@ -442,71 +597,38 @@ describe("comandos y almacenamiento", () => {
 });
 
 describe("copias y migración", () => {
-  const v1: SnapshotV1 = {
-    schemaVersion: 1,
-    revision: 7,
-    insumos: [{ id: "i-9", nombre: "Rosa", unidad: "tallo", precio: 20, merma: 0.07, paquete: 25 }],
-    recetas: [
-      {
-        id: "r-9",
-        nombre: "Ramo",
-        horas: 1,
-        margen: 0.45,
-        lineas: [{ insumoId: "i-9", cantidad: 12, unidad: "tallo" }],
-      },
-    ],
-    encargos: [
-      {
-        id: "e-1",
-        pareja: "A y B",
-        email: "a@example.com",
-        salon: "S",
-        fechaEvento: "2027-03-06",
-        estado: "Cotizado",
-        piezas: [{ id: "p-1", recetaId: "r-9", cantidad: 13 }],
-      },
-      {
-        id: "e-2",
-        pareja: "C y D",
-        email: "c@example.com",
-        salon: "S",
-        fechaEvento: "2026-11-07",
-        estado: "Cerrado",
-        piezas: [{ id: "p-2", recetaId: "r-9", cantidad: 4 }],
-        cierre: { fecha: "2026-11-10T00:00:00Z", preciosReales: { "i-9": 22 }, horasReales: 5 },
-      },
-    ],
-  };
-  it("v1 → v2 conserva ids y cantidades", () => {
-    const s = interpretar(JSON.stringify(v1));
-    expect(s.schemaVersion).toBe(2);
-    expect(s.revision).toBe(7);
-    expect(
-      s.entidades.encargos.map((e) => [e.id, e.piezas.map((p) => [p.id, p.recetaId, p.cantidad])]),
-    ).toEqual([
-      ["e-1", [["p-1", "r-9", 13]]],
-      ["e-2", [["p-2", "r-9", 4]]],
-    ]);
-    expect(s.entidades.insumos[0]).toMatchObject({ id: "i-9", mermaPct: 7 });
-    expect(s.entidades.recetas[0]!.lineas[0]!.cantidad).toBe(12);
+  /** Las mismas entidades de la semilla, sin eventos ni comandos. */
+  const v1 = () => ({ schemaVersion: 1, entidades: clon(crearSemilla(HOY).entidades) });
+  it("v1 → v2 conserva ids y cantidades, con revisión 1 y listas vacías", () => {
+    const antes = v1().entidades;
+    const s = interpretar(JSON.stringify(v1()));
+    expect([s.schemaVersion, s.revision, s.eventos, s.comandos]).toEqual([2, 1, [], []]);
+    const { propuestas, ...resto } = s.entidades;
+    const { propuestas: propuestasV1, ...restoV1 } = antes;
+    expect(resto).toEqual(restoV1);
+    expect(propuestas.map((p) => [p.id, p.cambios])).toEqual(
+      propuestasV1.map((p) => [p.id, p.cambios]),
+    );
+  });
+  it("una v1 con una referencia inexistente o truncada se rechaza entera", () => {
+    const t = nueva();
+    const visto = t.leer();
+    const mala = v1();
+    mala.entidades.encargos[0]!.piezas[0]!.recetaId = "no-existe";
+    const truncada = JSON.stringify(v1()).slice(0, -200);
+    const sinCompras = v1() as { entidades: Partial<Snapshot["entidades"]> };
+    delete sinCompras.entidades.compras;
+    for (const x of [JSON.stringify(mala), truncada, JSON.stringify(sinCompras)]) {
+      expect(t.revisarCopia(x).ok).toBe(false);
+      expect(t.restaurar(x)).toMatchObject({ ok: false, causa: "invalido" });
+    }
+    expect(t.leer()).toBe(visto);
   });
   it("al abrir con datos v1, los deja migrados", () => {
     const m = memoria();
-    m.setItem("k", JSON.stringify(v1));
-    expect(nueva(m).leer().entidades.encargos).toHaveLength(2);
+    m.setItem("k", JSON.stringify(v1()));
+    expect(nueva(m).leer().entidades.encargos).toHaveLength(22);
     expect((JSON.parse(m.getItem("k")!) as Snapshot).schemaVersion).toBe(2);
-  });
-  it("una copia anterior al montaje conserva sus importes", () => {
-    const s = clon(crearSemilla(HOY));
-    const quitar = (c: object) => {
-      delete (c as { montajeCosto?: number }).montajeCosto;
-      delete (c as { montajePrecio?: number }).montajePrecio;
-    };
-    quitar(s.entidades.costeo);
-    s.entidades.encargos.forEach((e) => e.congelado && quitar(e.congelado.costeo));
-    const x = interpretar(JSON.stringify(s)).entidades;
-    const cerrado = x.encargos.find((e) => e.estado === "Cerrado")!;
-    expect(cotizarEncargo(cerrado, x)).toMatchObject({ montajePrecio: 0, montajeCosto: 0 });
   });
   it("una copia inválida no restaura nada", () => {
     const m = memoria();

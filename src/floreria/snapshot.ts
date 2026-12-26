@@ -1,8 +1,7 @@
 import { unidadesPara } from "./calculo";
-import { COSTEO } from "./catalogo";
 import { SCHEMA_VERSION } from "./config";
 import { esFecha, lunesDe } from "./fechas";
-import type { Costeo, Encargo, Insumo, Receta, Snapshot, UnidadInventario } from "./tipos";
+import type { Encargo, Snapshot, UnidadInventario } from "./tipos";
 
 /** El contenido guardado o la copia no se puede usar. Nada se escribe cuando esto ocurre. */
 export class DatosInvalidos extends Error {}
@@ -59,6 +58,11 @@ function catalogo(o: Obj, donde: string) {
     num(i, "precio", d);
     num(i, "mermaPct", d, 0, CASI_100);
     num(i, "paquete", d, 1e-6);
+    pide(
+      i["archivado"] === undefined || typeof i["archivado"] === "boolean",
+      d,
+      "«archivado» no es válido",
+    );
   }
   const recetas = lista(o["recetas"], `${donde}.recetas`);
   unicos(recetas, `${donde}.recetas`);
@@ -133,6 +137,16 @@ export function validar(v: unknown): Snapshot {
         "las unidades deben ser enteras",
       );
       uno(p, "etapa", d, ETAPAS);
+      pide(
+        !["Montado", "Cerrado"].includes(e["estado"] as string) || p["etapa"] === "Montada",
+        d,
+        "está terminado pero tiene piezas sin montar",
+      );
+      pide(
+        p["etapa"] !== "Montada" || p["hechas"] === p["cantidad"],
+        d,
+        "tiene una pieza montada con el conteo incompleto",
+      );
     }
     pide(
       piezas.length || ["Cotizado", "Cancelado"].includes(e["estado"] as string),
@@ -158,6 +172,7 @@ export function validar(v: unknown): Snapshot {
       for (const a of lista(c["ajustes"], d)) {
         texto(a, "id", d);
         texto(a, "motivo", d);
+        texto(a, "propuestaId", d);
         fecha(a, "fecha", d);
         num(a, "monto", d, -Infinity);
       }
@@ -189,7 +204,9 @@ export function validar(v: unknown): Snapshot {
   const comandos = lista(s["comandos"], "comandos");
   unicos(comandos, "comandos");
   for (const c of comandos) {
-    ["id", "tipo", "huella"].forEach((k) => texto(c, k, "comandos"));
+    ["id", "tipo", "entidadId", "actor"].forEach((k) => texto(c, k, "comandos"));
+    num(c, "revisionEsperada", "comandos");
+    obj(c["datos"], "comandos");
     uno(c, "rol", "comandos", ROLES);
     uno(c, "estado", "comandos", ["aplicado", "rechazado"]);
     fecha(c, "fecha", "comandos");
@@ -199,7 +216,9 @@ export function validar(v: unknown): Snapshot {
   const eventos = lista(s["eventos"], "eventos");
   unicos(eventos, "eventos");
   for (const e of eventos) {
-    ["id", "tipo", "entidadId", "resumen"].forEach((k) => texto(e, k, "eventos"));
+    ["id", "tipo", "entidadId", "actor", "efecto"].forEach((k) => texto(e, k, "eventos"));
+    pide(nulo(e["antes"]) || obj(e["antes"], "eventos"), "eventos", "«antes» no es válido");
+    obj(e["despues"], "eventos");
     uno(e, "rol", "eventos", ROLES);
     fecha(e, "fecha", "eventos");
     pide(ids.has(e["comandoId"]), "eventos", "hay un evento sin su comando");
@@ -207,84 +226,72 @@ export function validar(v: unknown): Snapshot {
   const propuestas = lista(ent["propuestas"], "propuestas");
   unicos(propuestas, "propuestas");
   for (const p of propuestas) {
-    ["id", "motivo"].forEach((k) => texto(p, k, "propuestas"));
-    pide(
-      cat.insumos.some((i) => i["id"] === p["insumoId"]),
-      "propuestas",
-      "hay un insumo que no existe",
-    );
-    pide(ids.has(p["comandoId"]), "propuestas", "hay una propuesta sin su comando");
-    num(p, "precioActual", "propuestas");
-    num(p, "precioPropuesto", "propuestas");
+    ["id", "motivo", "creador"].forEach((k) => texto(p, k, "propuestas"));
+    uno(p, "tipo", "propuestas", ["precio", "ajuste"]);
+    uno(p, "estado", "propuestas", ["Pendiente", "Aceptada", "Rechazada", "Reemplazada"]);
     fecha(p, "fecha", "propuestas");
-    uno(p, "estado", "propuestas", ["Pendiente", "Aceptada", "Rechazada"]);
+    num(p, "versionPartida", "propuestas");
+    const deSuTipo = p["tipo"] === "precio" ? cat.insumos : encargos;
+    pide(
+      deSuTipo.some((x) => x["id"] === p["registroId"]),
+      "propuestas",
+      "hay una propuesta sobre un registro que no existe",
+    );
+    const conComando = (x: Obj) =>
+      pide(
+        nulo(x["comandoId"]) || ids.has(x["comandoId"]),
+        "propuestas",
+        "hay una propuesta sin su comando",
+      );
+    conComando(p);
+    const cambios = lista(p["cambios"], "propuestas");
+    pide(cambios.length, "propuestas", "hay una propuesta sin cambios");
+    for (const c of cambios) {
+      uno(c, "campo", "propuestas", [p["tipo"] === "precio" ? "precio" : "costoReal"]);
+      num(c, "antes", "propuestas", -Infinity);
+      num(c, "despues", "propuestas", -Infinity);
+    }
+    pide(
+      (p["estado"] === "Pendiente") === nulo(p["decision"]),
+      "propuestas",
+      "el estado y la decisión no coinciden",
+    );
+    if (!nulo(p["decision"])) {
+      const d = obj(p["decision"], "propuestas");
+      texto(d, "decisor", "propuestas");
+      fecha(d, "fecha", "propuestas");
+      conComando(d);
+    }
   }
+  const aceptadas = new Set(
+    propuestas.filter((p) => p["estado"] === "Aceptada").map((p) => p["id"]),
+  );
+  for (const e of encargos as unknown as Encargo[])
+    for (const a of e.cierre?.ajustes ?? [])
+      pide(aceptadas.has(a.propuestaId), `encargo ${e.id}`, "tiene un ajuste sin su propuesta");
   return v as Snapshot;
 }
 
 /* ---------- Migración v1 → v2 ---------- */
 
 /**
- * v1 era plano: las entidades en la raíz, la merma y el margen como fracción (0.1), las piezas sin etapa
- * y sin comandos, eventos ni propuestas. Los ids y las cantidades pasan tal cual.
+ * v1 trae las mismas entidades que la semilla, sin eventos ni comandos. Migrar agrega la revisión 1 y
+ * las dos listas vacías; las entidades pasan tal cual, con sus ids y cantidades. Lo único que se
+ * suelta es la referencia de cada propuesta a su comando, porque v1 no los guardaba.
  */
-export interface SnapshotV1 {
-  schemaVersion: 1;
-  revision?: number;
-  insumos: (Omit<Insumo, "mermaPct" | "plural"> & { merma: number; plural?: string })[];
-  recetas: (Omit<Receta, "margenPct"> & { margen: number })[];
-  costeo?: Partial<Costeo>;
-  encargos: (Pick<Encargo, "id" | "pareja" | "email" | "salon" | "fechaEvento" | "estado"> & {
-    creado?: string;
-    piezas: { id: string; recetaId: string; cantidad: number }[];
-    cierre?: { fecha: string; preciosReales: Record<string, number>; horasReales: number };
-  })[];
-}
-
-/** Lo guardado antes de que existiera el montaje se conserva sin él, para no mover importes ya dados. */
-const SIN_MONTAJE = { montajeCosto: 0, montajePrecio: 0 };
-
-function completarMontaje(dato: unknown) {
-  const ent = (dato as Snapshot | null)?.entidades;
-  const completar = (x: { costeo: Costeo } | null | undefined) => {
-    if (x?.costeo) x.costeo = { ...SIN_MONTAJE, ...x.costeo };
-  };
-  completar(ent);
-  if (Array.isArray(ent?.encargos)) ent.encargos.forEach((e) => completar(e?.congelado));
-}
-
-export function migrarV1(v1: SnapshotV1): unknown {
-  const pct = (f: number) => Number((f * 100).toFixed(6));
-  const insumos = v1.insumos.map(({ merma, plural, ...i }) => ({
-    ...i,
-    plural: plural ?? i.nombre.toLowerCase(),
-    mermaPct: pct(merma),
-  }));
-  const recetas = v1.recetas.map(({ margen, ...r }) => ({ ...r, margenPct: pct(margen) }));
-  const costeo = { ...COSTEO, ...SIN_MONTAJE, ...v1.costeo };
-  const encargos = v1.encargos.map((e) => {
-    const creado = e.creado ?? `${e.fechaEvento}T12:00:00.000Z`;
-    const abierto = e.estado === "Cotizado" || e.estado === "Cancelado";
-    const montado = e.estado === "Montado" || e.estado === "Cerrado";
-    return {
-      ...e,
-      creado,
-      piezas: e.piezas.map((p) => ({
-        ...p,
-        etapa: montado ? "Montada" : "Pendiente",
-        hechas: montado ? p.cantidad : 0,
-      })),
-      // v1 no congelaba precios: se congelan con el catálogo que traía la propia copia.
-      congelado: abierto ? null : { fecha: creado, insumos, recetas, costeo },
-      anticipo: null,
-      cierre: e.cierre ? { ...e.cierre, ajustes: [] } : null,
-      motivoCancelacion: null,
-    };
-  });
+export function migrarV1(v1: Obj): unknown {
+  const ent = obj(v1["entidades"], "entidades");
+  const sinComando = (x: Obj): Obj => ({ ...x, comandoId: null });
   return {
     schemaVersion: 2,
-    revision: v1.revision ?? 0,
-    entidades: { insumos, recetas, costeo, encargos, compras: [], propuestas: [] },
+    revision: 1,
+    entidades: {
+      ...ent,
+      propuestas: lista(ent["propuestas"], "propuestas").map((p) => ({
+        ...sinComando(p),
+        decision: p["decision"] ? sinComando(obj(p["decision"], "propuestas")) : null,
+      })),
+    },
     eventos: [],
     comandos: [],
   };
@@ -298,16 +305,9 @@ export function interpretar(crudo: string): Snapshot {
   } catch {
     throw new DatosInvalidos("El archivo no es un JSON legible");
   }
-  const version = obj(dato, "copia")["schemaVersion"];
+  const copia = obj(dato, "copia");
+  const version = copia["schemaVersion"];
   if (typeof version === "number" && version > SCHEMA_VERSION)
     throw new DatosInvalidos("La copia es de una versión más nueva de la app");
-  if (version === 1) {
-    try {
-      dato = migrarV1(dato as SnapshotV1);
-    } catch {
-      throw new DatosInvalidos("La copia de la versión 1 está incompleta");
-    }
-  }
-  completarMontaje(dato);
-  return validar(dato);
+  return validar(version === 1 ? migrarV1(copia) : copia);
 }

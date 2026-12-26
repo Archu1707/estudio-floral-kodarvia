@@ -15,6 +15,8 @@ export interface Insumo {
   mermaPct: number;
   /** Unidades de inventario que trae un paquete. */
   paquete: number;
+  /** Fuera de las listas activas; se conserva porque hay recetas, compras o cierres que lo nombran. */
+  archivado?: boolean;
 }
 
 export interface LineaReceta {
@@ -66,6 +68,8 @@ export interface Ajuste {
   fecha: string;
   monto: number;
   motivo: string;
+  /** Propuesta aprobada de la que salió. */
+  propuestaId: string;
 }
 export interface Cierre {
   fecha: string;
@@ -97,17 +101,36 @@ export interface Compra {
   precioReal: number | null;
 }
 
+export interface Cambio {
+  campo: "precio" | "costoReal";
+  antes: number;
+  despues: number;
+}
+export interface Decision {
+  decisor: string;
+  fecha: string;
+  comandoId: string | null;
+}
+/** Un cambio pedido sobre un registro que ya existe. No mueve nada hasta que Dirección lo acepta. */
 export interface Propuesta {
   id: string;
-  comandoId: string;
+  /** null solo en datos migrados desde la versión 1, que no guardaba comandos. */
+  comandoId: string | null;
   fecha: string;
-  insumoId: string;
-  precioActual: number;
-  precioPropuesto: number;
+  tipo: "precio" | "ajuste";
+  /** Insumo (precio) o encargo cerrado (ajuste). */
+  registroId: string;
+  /** Revisión de los datos sobre la que se pidió el cambio. */
+  versionPartida: number;
+  cambios: Cambio[];
   motivo: string;
-  estado: "Pendiente" | "Aceptada" | "Rechazada";
-  resueltaPor: string | null;
+  creador: string;
+  estado: "Pendiente" | "Aceptada" | "Rechazada" | "Reemplazada";
+  decision: Decision | null;
 }
+
+/** Los valores de un registro que importan para seguirle el rastro. */
+export type Foto = Record<string, string | number | null>;
 
 export interface Evento {
   id: string;
@@ -115,13 +138,18 @@ export interface Evento {
   tipo: string;
   fecha: string;
   rol: Rol;
+  actor: string;
   entidadId: string;
-  resumen: string;
+  /** null cuando el registro nace con este evento. */
+  antes: Foto | null;
+  despues: Foto;
+  efecto: string;
+  /** Obligatorio en cancelaciones y correcciones. */
+  motivo: string | null;
 }
 
 export interface CambiosCatalogo {
   insumos: Insumo[];
-  insumosEliminados: string[];
   recetas: Receta[];
   costeo: Costeo | null;
 }
@@ -146,7 +174,7 @@ export interface Cargas {
   MoverPieza: { encargoId: string; piezaId: string; etapa: Etapa };
   ContarUnidades: { encargoId: string; piezaId: string; hechas: number };
   CerrarEncargo: { encargoId: string; preciosReales: Record<string, number>; horasReales: number };
-  AjustarCierre: { encargoId: string; monto: number; motivo: string };
+  ProponerAjuste: { encargoId: string; monto: number; motivo: string };
   GuardarCatalogo: CambiosCatalogo;
   ResolverPropuesta: { propuestaId: string; aceptar: boolean };
 }
@@ -166,10 +194,13 @@ export type Comando = {
 export interface ComandoRegistrado {
   id: string;
   tipo: TipoComando;
+  entidadId: string;
   rol: Rol;
+  actor: string;
   fecha: string;
-  /** Contenido canónico del comando; sirve para distinguir un reintento de un id reutilizado. */
-  huella: string;
+  revisionEsperada: number;
+  /** El contenido completo distingue un reintento de un id reutilizado con otros datos. */
+  datos: Cargas[TipoComando];
   estado: "aplicado" | "rechazado";
   motivo: string | null;
 }

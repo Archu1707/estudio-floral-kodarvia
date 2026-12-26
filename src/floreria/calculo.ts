@@ -189,6 +189,11 @@ export interface LineaCompra {
   comprado: boolean;
   precioReal: number | null;
   estimado: number;
+  /** Unidades compradas esta semana, en paquetes completos. */
+  compradas: number;
+  /** Con merma: lo que piden las piezas sin armar y lo que ya se fue en las armadas. */
+  apartadas: number;
+  usadas: number;
 }
 
 const ACTIVOS = ["Confirmado", "En producción"];
@@ -210,7 +215,19 @@ export const insumoVigente = (ent: Entidades, id: string): Insumo =>
   ent.encargos.flatMap((e) => e.congelado?.insumos ?? []).find((i) => i.id === id) ??
   buscar(ent.insumos, id);
 
+/** Lo gastado sale de las unidades contadas en Producción; no se guarda en ningún contador aparte. */
+function usoDeSemana(ent: Entidades, semana: string): Map<string, number> {
+  const todos = deSemana(ent, semana, CON_CONSUMO).flatMap((e) => {
+    const ctx = contextoDe(e, ent);
+    return e.piezas.flatMap((p) =>
+      consumoDeReceta(buscar(ctx.recetas, p.recetaId), ctx.insumos, p.hechas),
+    );
+  });
+  return new Map(acumular(todos).map((c) => [c.insumoId, c.bruta]));
+}
+
 export function listaDeCompras(ent: Entidades, semana: string): LineaCompra[] {
+  const uso = usoDeSemana(ent, semana);
   const consumoTotal = necesidad(ent, semana, CON_CONSUMO);
   return [...necesidad(ent, semana, ACTIVOS)]
     .map(([id, unidades]) => {
@@ -228,6 +245,9 @@ export function listaDeCompras(ent: Entidades, semana: string): LineaCompra[] {
         comprado: faltan === 0,
         precioReal,
         estimado: paquetes * insumo.paquete * (precioReal ?? insumo.precio),
+        compradas: (compra?.paquetes ?? 0) * insumo.paquete,
+        apartadas: Math.max(0, consumoTotal.get(id)! - (uso.get(id) ?? 0)),
+        usadas: uso.get(id) ?? 0,
       };
     })
     .sort((a, b) => a.insumo.nombre.localeCompare(b.insumo.nombre, "es"));
@@ -245,6 +265,30 @@ export function faltantesDePieza(ent: Entidades, e: Encargo, p: Pieza): LineaCom
     (l) => usa.has(l.insumo.id) && !l.comprado,
   );
 }
+
+export interface RenglonCubeta {
+  insumo: Insumo;
+  /** Tallos o unidades que lleva la boda completa y las que faltan poner, sin merma. */
+  total: number;
+  restan: number;
+}
+/** La hoja que va pegada en la cubeta de cada boda. */
+export function hojaDeCubeta(e: Encargo, ent: Entidades): RenglonCubeta[] {
+  const ctx = contextoDe(e, ent);
+  const consumo = (unidades: (p: Pieza) => number) =>
+    acumular(
+      e.piezas.flatMap((p) =>
+        consumoDeReceta(buscar(ctx.recetas, p.recetaId), ctx.insumos, unidades(p)),
+      ),
+    );
+  const restan = consumo((p) => p.cantidad - p.hechas);
+  return consumo((p) => p.cantidad).map((c) => ({
+    insumo: buscar(ctx.insumos, c.insumoId),
+    total: c.neta,
+    restan: Number(buscarConsumo(restan, c.insumoId).toFixed(6)),
+  }));
+}
+const buscarConsumo = (xs: Consumo[], id: string) => xs.find((c) => c.insumoId === id)?.neta ?? 0;
 
 /* ---------- Cierre ---------- */
 

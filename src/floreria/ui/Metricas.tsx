@@ -18,6 +18,7 @@ export function Metricas() {
   const filas: [string, number | null, number | null, (v: number | null) => string, boolean][] = [
     ["Insumos", m.insumosPrevisto, m.insumosReal, pesos, true],
     ["Mano de obra", m.manoObraPrevista, m.manoObraReal, pesos, true],
+    ["Montaje", m.montaje, m.montaje, pesos, true],
     ["Ajustes", m.cerrados ? 0 : null, m.ajustes, pesos, true],
     ["Costo total", m.costoPrevisto, m.costoReal, pesos, true],
     ["Margen", m.margenPrevisto, m.margenReal, pesos, false],

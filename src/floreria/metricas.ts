@@ -30,6 +30,7 @@ export interface Metricas {
   insumosReal: number | null;
   manoObraPrevista: number | null;
   manoObraReal: number | null;
+  montaje: number | null;
   ajustes: number | null;
   costoPrevisto: number | null;
   costoReal: number | null;
@@ -54,6 +55,8 @@ const ESTADOS: Estado[] = [
   "Cancelado",
 ];
 
+const MONTAJE = "montaje";
+
 export function calcularMetricas(ent: Entidades, meses: string[]): Metricas {
   const delPeriodo = ent.encargos.filter((e) => meses.includes(mesDe(e.fechaEvento)));
   const cerrados = delPeriodo.filter((e) => e.estado === "Cerrado" && e.cierre);
@@ -64,6 +67,7 @@ export function calcularMetricas(ent: Entidades, meses: string[]): Metricas {
     insR = 0,
     moP = 0,
     moR = 0,
+    mon = 0,
     aj = 0,
     hP = 0,
     hR = 0;
@@ -78,6 +82,7 @@ export function calcularMetricas(ent: Entidades, meses: string[]): Metricas {
     hR += r.horasReales;
     moP += r.manoObra.previsto;
     moR += r.manoObra.real;
+    mon += r.montaje;
     for (const f of r.filas) {
       insP += f.previsto;
       insR += f.real;
@@ -117,17 +122,33 @@ export function calcularMetricas(ent: Entidades, meses: string[]): Metricas {
         margenPct: null,
       };
       t.piezas += l.cantidad;
-      t.ingreso += (l.importe / q.subtotal) * q.total;
-      t.costo += insumos + r.manoObra.real * parteHoras + r.ajustes * (l.costo / q.costo);
+      t.ingreso += l.importe + (l.importe / q.subtotal) * q.ajusteMinimo;
+      t.costo +=
+        insumos + r.manoObra.real * parteHoras + r.ajustes * (l.costo / (q.costo - q.montajeCosto));
       tipos.set(l.recetaId, t);
+    }
+    if (q.montajePrecio || q.montajeCosto) {
+      const t = tipos.get(MONTAJE) ?? {
+        recetaId: MONTAJE,
+        nombre: "Montaje y retiro",
+        piezas: 0,
+        ingreso: 0,
+        costo: 0,
+        margen: 0,
+        margenPct: null,
+      };
+      t.piezas += 1;
+      t.ingreso += q.montajePrecio;
+      t.costo += q.montajeCosto;
+      tipos.set(MONTAJE, t);
     }
   }
 
   const hay = cerrados.length > 0;
   const si = (v: number) => (hay ? v : null);
   const parte = (m: number) => (ingreso > 0 ? (m / ingreso) * 100 : null);
-  const costoP = insP + moP,
-    costoR = insR + moR + aj;
+  const costoP = insP + moP + mon,
+    costoR = insR + moR + mon + aj;
   for (const t of tipos.values()) {
     t.margen = t.ingreso - t.costo;
     t.margenPct = t.ingreso ? (t.margen / t.ingreso) * 100 : null;
@@ -144,6 +165,7 @@ export function calcularMetricas(ent: Entidades, meses: string[]): Metricas {
     insumosReal: si(insR),
     manoObraPrevista: si(moP),
     manoObraReal: si(moR),
+    montaje: si(mon),
     ajustes: si(aj),
     costoPrevisto: si(costoP),
     costoReal: si(costoR),

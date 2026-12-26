@@ -27,11 +27,11 @@ Todo vive en el `localStorage` de cada navegador; no hay servidor ni base de dat
 
 En **Datos y bitácora** (al pie de cada pantalla) puedes descargar o restaurar una copia, volver a los datos de ejemplo o vaciar los encargos.
 
-**Catálogo provisional.** Los insumos, precios, mermas, paquetes, recetas, horas y márgenes son supuestos hasta tener el briefing. Están juntos en `src/floreria/catalogoProvisional.ts`; al sustituirlos, cambia `CATALOGO_ES_PROVISIONAL` a `false` y ejecuta las pruebas. Quien ya haya abierto la app conserva su catálogo guardado hasta pulsar «Volver a los datos de ejemplo».
+**Catálogo inicial.** Los insumos, recetas y valores de costeo son los del briefing y están en `src/floreria/catalogo.ts`. Donde el briefing dice solo «rosas» se usa la rosa blanca. Dirección los edita desde la app; cambiar el archivo solo afecta a navegadores nuevos o tras pulsar «Volver a los datos de ejemplo».
 
 ## Cambiar la clave de almacenamiento
 
-La clave es `kodarvia.floreria.datos`. Cámbiala en `src/floreria/config.ts` o al compilar:
+La clave es `kodarvia.floreria.v2`. Cámbiala en `src/floreria/config.ts` o al compilar:
 
 ```sh
 VITE_CLAVE_DATOS=mi.clave npm run build
@@ -41,16 +41,16 @@ Con otra clave la app empieza con datos de ejemplo nuevos. Lo anterior no se bor
 
 ## Reglas principales
 
-| Regla             | Cómo se calcula                                                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------------------ |
-| Costo de pieza    | Σ(cantidad × precio ÷ (1 − merma)) + horas × $180, con la cantidad ya convertida a la unidad de compra |
-| Precio sugerido   | costo ÷ (1 − margen), redondeado a la decena                                                           |
-| Total del encargo | suma de piezas, nunca menos de $15,000                                                                 |
-| Alta              | solo con 10 días o más de anticipación                                                                 |
-| Confirmar         | registra el 50 % y congela recetas, precios y valores de costeo                                        |
-| Compras           | suma Confirmados y En producción de la semana (lunes a domingo) y redondea hacia arriba al paquete     |
-| Producción        | Pendiente → En Lista (con sus insumos comprados) → En proceso → Montada (con el conteo completo)       |
-| Métricas          | factura lo Cerrado, en el mes de la boda; sin cierres muestra «Sin datos»                              |
+| Regla             | Cómo se calcula                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------ |
+| Costo de pieza    | Σ(cantidad × precio ÷ (1 − merma)) + horas × $180, con la cantidad ya convertida a la unidad de compra       |
+| Precio sugerido   | costo ÷ (1 − margen), redondeado a la decena                                                                 |
+| Total del encargo | suma de piezas más montaje y retiro ($4,000; cuesta $2,500). Si no llega a $15,000 sube al mínimo y se avisa |
+| Alta              | solo con 10 días o más de anticipación                                                                       |
+| Confirmar         | registra el 50 % y congela recetas, precios y valores de costeo                                              |
+| Compras           | suma Confirmados y En producción de la semana (lunes a domingo) y redondea hacia arriba al paquete           |
+| Producción        | Pendiente → En Lista (con sus insumos comprados) → En proceso → Montada (con el conteo completo)             |
+| Métricas          | factura lo Cerrado, en el mes de la boda; sin cierres muestra «Sin datos»                                    |
 
 Una compra o un cierre con un precio que se aleja 10 % o más del catálogo genera una **propuesta** que Dirección acepta o rechaza.
 

@@ -100,8 +100,11 @@ export interface Cotizacion {
   costoInsumos: number;
   horas: number;
   manoObra: number;
+  montajeCosto: number;
   costo: number;
+  /** Suma de piezas, sin montaje. */
   subtotal: number;
+  montajePrecio: number;
   ajusteMinimo: number;
   total: number;
   anticipo: number;
@@ -148,19 +151,22 @@ export function cotizar(
   const costoInsumos = suma(insumos.map((c) => c.costo));
   const horas = suma(lineas.map((l) => l.horas));
   const manoObra = horas * ctx.costeo.tarifaHora;
-  const costo = costoInsumos + manoObra;
+  const { montajeCosto, montajePrecio, minimoEncargo } = ctx.costeo;
+  const costo = costoInsumos + manoObra + montajeCosto;
   const subtotal = suma(lineas.map((l) => l.importe));
-  const total = Math.max(subtotal, ctx.costeo.minimoEncargo);
+  const total = Math.max(subtotal + montajePrecio, minimoEncargo);
   return {
     lineas,
     insumos,
     costoInsumos,
     horas,
     manoObra,
+    montajeCosto,
     costo,
     subtotal,
+    montajePrecio,
     total,
-    ajusteMinimo: total - subtotal,
+    ajusteMinimo: total - subtotal - montajePrecio,
     anticipo: Math.round(total * ctx.costeo.anticipoPct) / 100,
     margen: total - costo,
     margenPct: ((total - costo) / total) * 100,
@@ -254,6 +260,8 @@ export interface FilaCierre {
 export interface ResumenCierre {
   filas: FilaCierre[];
   manoObra: FilaCierre;
+  /** Costo fijo por evento; si salió distinto se registra como ajuste. */
+  montaje: number;
   ajustes: number;
   ingreso: number;
   costoPrevisto: number;
@@ -301,10 +309,11 @@ export function resumenCierre(
     c.horasReales * ctx.costeo.tarifaHora,
   );
   const ajustes = suma(c.ajustes.map((a) => a.monto));
-  const costoReal = suma(filas.map((f) => f.real)) + manoObra.real + ajustes;
+  const costoReal = suma(filas.map((f) => f.real)) + manoObra.real + q.montajeCosto + ajustes;
   return {
     filas,
     manoObra,
+    montaje: q.montajeCosto,
     ajustes,
     ingreso: q.total,
     costoPrevisto: q.costo,

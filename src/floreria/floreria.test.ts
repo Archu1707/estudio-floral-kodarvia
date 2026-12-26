@@ -10,7 +10,7 @@ import {
   precioSugerido,
   resumenCierre,
 } from "./calculo";
-import { COSTEO, INSUMOS, RECETAS } from "./catalogoProvisional";
+import { COSTEO, INSUMOS, RECETAS } from "./catalogo";
 import { aplicar } from "./comandos";
 import { diaSemana, hoy, lunesDe, mesDe, sumarDias } from "./fechas";
 import { pct } from "./formato";
@@ -89,11 +89,11 @@ describe("costeo", () => {
   });
   it("convierte la unidad de receta a la de inventario", () => {
     const i = (id: string) => INSUMOS.find((x) => x.id === id)!;
-    expect(aInventario(80, "cm", i("liston"))).toBeCloseTo(0.8);
-    expect(aInventario(600, "g", i("uva"))).toBeCloseTo(0.6);
-    expect(aInventario(2, "docena", i("rosa"))).toBe(24);
-    expect(aInventario(2, "paquete", i("rosa"))).toBe(50);
-    expect(() => aInventario(1, "g", i("rosa"))).toThrow();
+    expect(aInventario(80, "cm", i("cinta"))).toBeCloseTo(0.8);
+    expect(aInventario(600, "g", i("fruta"))).toBeCloseTo(0.6);
+    expect(aInventario(2, "docena", i("rosa-blanca"))).toBe(24);
+    expect(aInventario(2, "paquete", i("rosa-blanca"))).toBe(50);
+    expect(() => aInventario(1, "g", i("rosa-blanca"))).toThrow();
   });
   it("precio sugerido redondeado a decena", () => {
     expect(precioSugerido(600, 40)).toBe(1000);
@@ -106,8 +106,27 @@ describe("costeo", () => {
     expect(chico.total).toBe(15000);
     expect(chico.anticipo).toBe(7500);
     const grande = cotizar([{ id: "a", recetaId: "arco", cantidad: 5 }], ctx);
-    expect(grande.total).toBe(grande.subtotal);
+    expect(grande.total).toBe(grande.subtotal + 4000);
+    expect(grande.ajusteMinimo).toBe(0);
+    expect(grande.costo).toBeCloseTo(grande.costoInsumos + grande.manoObra + 2500);
     expect(grande.total).toBeGreaterThan(15000);
+  });
+});
+
+describe("briefing", () => {
+  const ctx = { insumos: INSUMOS, recetas: RECETAS, costeo: COSTEO };
+  it("trae 16 insumos y 8 recetas, y el ramo de novia cuadra a mano", () => {
+    expect([INSUMOS.length, RECETAS.length]).toEqual([16, 8]);
+    // 15·18/0.9 + 6·28/0.85 + 3·85/0.8 + 6·12/0.95 + 2·12/0.9 + 10·2/0.95 + 2 h·180 = 1,299.91
+    const q = cotizar([{ id: "a", recetaId: "ramo-novia", cantidad: 1 }], ctx);
+    expect(q.lineas[0]!.costoUnitario).toBeCloseTo(1299.91, 2);
+    expect(q.lineas[0]!.precioUnitario).toBe(2890); // ÷ 0.45 = 2,888.68
+    expect(q).toMatchObject({
+      subtotal: 2890,
+      montajePrecio: 4000,
+      ajusteMinimo: 8110,
+      total: 15000,
+    });
   });
 });
 
@@ -150,7 +169,7 @@ describe("semilla", () => {
       const triples = [...porDia].filter(([f, c]) => c === 3 && diaSemana(f) === 5);
       expect(triples, dia).toHaveLength(1);
       const lista = listaDeCompras(x.entidades, lunesDe(triples[0]![0]));
-      expect(lista.find((l) => l.insumo.id === "rosa")!.faltan, dia).toBe(3);
+      expect(lista.find((l) => l.insumo.id === "rosa-blanca")!.faltan, dia).toBe(3);
       expect(x.entidades.propuestas, dia).toHaveLength(2);
     }
   });
@@ -179,7 +198,7 @@ describe("encargos", () => {
     expect(hacer(t, "ConfirmarEncargo", { encargoId: olivia.id }).ok).toBe(true);
     expect(enc(t, "Olivia y Bruno").anticipo!.monto).toBeCloseTo(antes.total / 2);
     const cat = clon(t.leer().entidades);
-    const cara = { ...cat.insumos.find((i) => i.id === "rosa")!, precio: 200 };
+    const cara = { ...cat.insumos.find((i) => i.id === "rosa-blanca")!, precio: 200 };
     const r0 = cat.recetas.find((r) => r.id === "ramo-novia")!;
     const paulaAntes = cotizarEncargo(enc(t, "Paula y Gael"), t.leer().entidades).costo;
     expect(
@@ -212,10 +231,10 @@ describe("compras y producción", () => {
     );
     expect(activas).toHaveLength(4);
     const bruta = activas.reduce(
-      (s, e) => s + cotizarEncargo(e, ent).insumos.find((i) => i.insumoId === "rosa")!.bruta,
+      (s, e) => s + cotizarEncargo(e, ent).insumos.find((i) => i.insumoId === "rosa-blanca")!.bruta,
       0,
     );
-    const l = listaDeCompras(ent, semana).find((x) => x.insumo.id === "rosa")!;
+    const l = listaDeCompras(ent, semana).find((x) => x.insumo.id === "rosa-blanca")!;
     expect(l.unidades).toBeCloseTo(bruta);
     expect(l.paquetes).toBe(Math.ceil(bruta / 25));
     const cot = enc(t, "Olivia y Bruno");
@@ -224,14 +243,14 @@ describe("compras y producción", () => {
   it("cancelar un Confirmado lo saca de su semana", () => {
     const t = nueva();
     const antes = listaDeCompras(t.leer().entidades, semana).find(
-      (l) => l.insumo.id === "hortensia",
+      (l) => l.insumo.id === "estructura-arco",
     );
     expect(antes).toBeTruthy();
     expect(
       hacer(t, "CancelarEncargo", { encargoId: enc(t, "Julia y Andrés").id, motivo: "Prueba" }).ok,
     ).toBe(true);
     expect(
-      listaDeCompras(t.leer().entidades, semana).find((l) => l.insumo.id === "hortensia"),
+      listaDeCompras(t.leer().entidades, semana).find((l) => l.insumo.id === "estructura-arco"),
     ).toBeUndefined();
   });
   it("una pieza no pasa a Lista sin insumos comprados; comprados sí, hasta quedar Montado", () => {
@@ -242,7 +261,7 @@ describe("compras y producción", () => {
     const p0 = julia().piezas[0]!;
     const r = mover(p0.id, "En Lista");
     expect(r).toMatchObject({ ok: false, causa: "rechazado" });
-    expect(r.ok ? "" : r.motivo).toContain("rosa");
+    expect(r.ok ? "" : r.motivo).toContain("rosa blanca");
     for (const l of listaDeCompras(t.leer().entidades, semana).filter((x) => !x.comprado)) {
       expect(
         hacer(
@@ -274,7 +293,7 @@ describe("compras y producción", () => {
       hacer(
         t,
         "RegistrarCompra",
-        { semana, insumoId: "rosa", comprado: false, precioReal: null },
+        { semana, insumoId: "rosa-blanca", comprado: false, precioReal: null },
         "Taller",
       ).ok,
     ).toBe(false);
@@ -297,7 +316,7 @@ describe("compras y producción", () => {
       precioReal: null,
     }));
     expect(
-      listaDeCompras(s.entidades, semana).find((l) => l.insumo.id === "rosa")!.faltan,
+      listaDeCompras(s.entidades, semana).find((l) => l.insumo.id === "rosa-blanca")!.faltan,
     ).toBeGreaterThan(0);
   });
 });
@@ -465,6 +484,18 @@ describe("copias y migración", () => {
     m.setItem("k", JSON.stringify(v1));
     expect(nueva(m).leer().entidades.encargos).toHaveLength(2);
     expect((JSON.parse(m.getItem("k")!) as Snapshot).schemaVersion).toBe(2);
+  });
+  it("una copia anterior al montaje conserva sus importes", () => {
+    const s = clon(crearSemilla(HOY));
+    const quitar = (c: object) => {
+      delete (c as { montajeCosto?: number }).montajeCosto;
+      delete (c as { montajePrecio?: number }).montajePrecio;
+    };
+    quitar(s.entidades.costeo);
+    s.entidades.encargos.forEach((e) => e.congelado && quitar(e.congelado.costeo));
+    const x = interpretar(JSON.stringify(s)).entidades;
+    const cerrado = x.encargos.find((e) => e.estado === "Cerrado")!;
+    expect(cotizarEncargo(cerrado, x)).toMatchObject({ montajePrecio: 0, montajeCosto: 0 });
   });
   it("una copia inválida no restaura nada", () => {
     const m = memoria();

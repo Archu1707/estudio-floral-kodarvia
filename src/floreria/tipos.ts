@@ -34,6 +34,9 @@ export interface Receta {
 export interface Costeo {
   tarifaHora: number;
   minimoEncargo: number;
+  /** Montaje y retiro, una vez por evento: lo que cuesta y lo que se cobra. */
+  montajeCosto: number;
+  montajePrecio: number;
   diasMinimos: number;
   anticipoPct: number;
 }

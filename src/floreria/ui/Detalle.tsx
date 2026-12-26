@@ -388,11 +388,19 @@ function Resumen({
       <div aria-live="polite" className="[&>div]:rounded-none">
         <Cifra etiqueta="Total del encargo" valor={pesos(q.total)} />
       </div>
+      {q.ajusteMinimo > 0 && (
+        <p role="status" className="bg-ocre-claro px-4 py-3 text-sm text-[#5f3b0a]">
+          Piezas y montaje suman {pesos(q.subtotal + q.montajePrecio)}. Se llevó al encargo mínimo
+          de {pesos(ctx.costeo.minimoEncargo)}.
+        </p>
+      )}
       <dl className="px-4 py-2">
         <Par k="Suma de piezas" v={pesos(q.subtotal)} />
+        <Par k="Montaje y retiro" v={pesos(q.montajePrecio)} />
         {q.ajusteMinimo > 0 && <Par k="Complemento al encargo mínimo" v={pesos(q.ajusteMinimo)} />}
         <Par k="Costo de insumos" v={pesos(q.costoInsumos)} />
         <Par k={`Mano de obra, ${numero(q.horas)} h`} v={pesos(q.manoObra)} />
+        <Par k="Costo de montaje y retiro" v={pesos(q.montajeCosto)} />
         <Par
           k="Margen previsto"
           v={`${pesos(q.margen)} (${pct(q.margenPct)})`}
@@ -417,6 +425,7 @@ function mensaje(e: Encargo, q: Cotizacion, ctx: Contexto) {
     `Lugar: ${e.salon}`,
     "",
     ...q.lineas.map((l) => `• ${l.cantidad} × ${l.nombre}: ${pesos(l.importe)}`),
+    ...(q.montajePrecio > 0 ? [`• Montaje y retiro: ${pesos(q.montajePrecio)}`] : []),
     ...(q.ajusteMinimo > 0 ? [`• Complemento al encargo mínimo: ${pesos(q.ajusteMinimo)}`] : []),
     "",
     `Total: ${pesos(q.total)}`,

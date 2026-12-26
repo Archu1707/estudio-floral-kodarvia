@@ -414,8 +414,12 @@ const manejadores: { [T in TipoComando]: Manejador<T> } = {
     if (d.costeo) {
       const c = d.costeo;
       exigir(
-        finito(c.tarifaHora) && finito(c.minimoEncargo, 1) && entero(c.diasMinimos),
-        "Revisa la tarifa, el mínimo y los días de anticipación.",
+        finito(c.tarifaHora) &&
+          finito(c.minimoEncargo, 1) &&
+          finito(c.montajeCosto) &&
+          finito(c.montajePrecio) &&
+          entero(c.diasMinimos),
+        "Revisa la tarifa, el mínimo, el montaje y los días de anticipación.",
       );
       exigir(finito(c.anticipoPct) && c.anticipoPct <= 100, "El anticipo va de 0 a 100 %.");
       ent.costeo = { ...c };

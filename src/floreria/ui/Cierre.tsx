@@ -201,6 +201,7 @@ function Ficha({ e }: { e: Encargo }) {
               />
               <Par fuerte k="Importe" v={pesos(r.ingreso)} />
               <Par k="Costo previsto" v={pesos(r.costoPrevisto)} />
+              {r.montaje > 0 && <Par k="Incluye montaje y retiro" v={pesos(r.montaje)} />}
               {r.ajustes !== 0 && <Par k="Ajustes" v={diferencia(r.ajustes, pesos)} />}
               <Par k="Costo real" v={pesos(r.costoReal)} alerta={r.costoReal > r.costoPrevisto} />
             </dl>

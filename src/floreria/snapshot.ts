@@ -1,5 +1,5 @@
 import { unidadesPara } from "./calculo";
-import { COSTEO } from "./catalogoProvisional";
+import { COSTEO } from "./catalogo";
 import { SCHEMA_VERSION } from "./config";
 import { esFecha, lunesDe } from "./fechas";
 import type { Costeo, Encargo, Insumo, Receta, Snapshot, UnidadInventario } from "./tipos";
@@ -77,6 +77,8 @@ function catalogo(o: Obj, donde: string) {
   const c = obj(o["costeo"], `${donde}.costeo`);
   num(c, "tarifaHora", "costeo");
   num(c, "minimoEncargo", "costeo", 1);
+  num(c, "montajeCosto", "costeo");
+  num(c, "montajePrecio", "costeo");
   num(c, "diasMinimos", "costeo");
   num(c, "anticipoPct", "costeo", 0, 100);
   return { insumos, recetas };
@@ -239,6 +241,18 @@ export interface SnapshotV1 {
   })[];
 }
 
+/** Lo guardado antes de que existiera el montaje se conserva sin él, para no mover importes ya dados. */
+const SIN_MONTAJE = { montajeCosto: 0, montajePrecio: 0 };
+
+function completarMontaje(dato: unknown) {
+  const ent = (dato as Snapshot | null)?.entidades;
+  const completar = (x: { costeo: Costeo } | null | undefined) => {
+    if (x?.costeo) x.costeo = { ...SIN_MONTAJE, ...x.costeo };
+  };
+  completar(ent);
+  if (Array.isArray(ent?.encargos)) ent.encargos.forEach((e) => completar(e?.congelado));
+}
+
 export function migrarV1(v1: SnapshotV1): unknown {
   const pct = (f: number) => Number((f * 100).toFixed(6));
   const insumos = v1.insumos.map(({ merma, plural, ...i }) => ({
@@ -247,7 +261,7 @@ export function migrarV1(v1: SnapshotV1): unknown {
     mermaPct: pct(merma),
   }));
   const recetas = v1.recetas.map(({ margen, ...r }) => ({ ...r, margenPct: pct(margen) }));
-  const costeo = { ...COSTEO, ...v1.costeo };
+  const costeo = { ...COSTEO, ...SIN_MONTAJE, ...v1.costeo };
   const encargos = v1.encargos.map((e) => {
     const creado = e.creado ?? `${e.fechaEvento}T12:00:00.000Z`;
     const abierto = e.estado === "Cotizado" || e.estado === "Cancelado";
@@ -294,5 +308,6 @@ export function interpretar(crudo: string): Snapshot {
       throw new DatosInvalidos("La copia de la versión 1 está incompleta");
     }
   }
+  completarMontaje(dato);
   return validar(dato);
 }

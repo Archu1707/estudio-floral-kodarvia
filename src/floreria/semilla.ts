@@ -1,5 +1,5 @@
 import { buscar, cotizarEncargo, listaDeCompras } from "./calculo";
-import { COSTEO, INSUMOS, RECETAS } from "./catalogoProvisional";
+import { COSTEO, INSUMOS, RECETAS } from "./catalogo";
 import { aplicar } from "./comandos";
 import { SCHEMA_VERSION } from "./config";
 import { diaSemana, hoy as hoyLocal, lunesDe, mesDe, sumarDias, sumarMeses } from "./fechas";
@@ -122,7 +122,7 @@ export function crearSemilla(hoy = hoyLocal()): Snapshot {
         ["arco", 1],
         ["corsage", 6],
       ],
-      { rosa: 1.2, hortensia: 1.15 },
+      { "rosa-blanca": 1.2, hortensia: 1.15 },
       1.1,
     ),
     cerrado(
@@ -134,7 +134,7 @@ export function crearSemilla(hoy = hoyLocal()): Snapshot {
         ["centro-alto", 10],
         ["corsage", 8],
       ],
-      { eucalipto: 0.9, rosa: 0.95 },
+      { eucalipto: 0.9, "rosa-blanca": 0.95 },
       0.95,
     ),
     cerrado(
@@ -172,7 +172,7 @@ export function crearSemilla(hoy = hoyLocal()): Snapshot {
         ["arreglo-frutal", 4],
         ["corsage", 10],
       ],
-      { uva: 0.9, rosa: 0.92 },
+      { fruta: 0.9, "rosa-blanca": 0.92 },
       1,
     ),
     cerrado(
@@ -185,7 +185,7 @@ export function crearSemilla(hoy = hoyLocal()): Snapshot {
         ["arco", 1],
         ["tocado", 2],
       ],
-      { rosa: 1.3, eucalipto: 1.1 },
+      { "rosa-blanca": 1.3, eucalipto: 1.1 },
       1.12,
     ),
     cerrado(
@@ -198,7 +198,7 @@ export function crearSemilla(hoy = hoyLocal()): Snapshot {
         ["centro-bajo", 8],
         ["decoracion-auto", 1],
       ],
-      { rosa: 1.1, ranunculo: 0.9 },
+      { "rosa-blanca": 1.1, peonia: 0.9 },
       0.98,
     ),
     encargo("Helena y Marco", "Casona con patio", sabadoPasado, "Montado", [
@@ -286,14 +286,14 @@ export function crearSemilla(hoy = hoyLocal()): Snapshot {
   de("Ursula y Adrián").motivoCancelacion = "La pareja cambió de fecha y de ciudad";
   de("Valeria y Ernesto").motivoCancelacion = "Boda pospuesta sin fecha nueva";
 
-  // Compras de esta semana: casi todo está, pero faltan 3 paquetes de rosas, la hortensia y el ranúnculo.
+  // Compras de esta semana: casi todo está, pero faltan 3 paquetes de rosas, el lisianthus y la peonía.
   const semana = lunesDe(sabado);
   for (const l of listaDeCompras(ent, semana)) {
-    if (l.insumo.id === "hortensia" || l.insumo.id === "ranunculo") continue;
+    if (l.insumo.id === "lisianthus" || l.insumo.id === "peonia") continue;
     ent.compras.push({
       semana,
       insumoId: l.insumo.id,
-      paquetes: l.insumo.id === "rosa" ? l.paquetes - 3 : l.paquetes,
+      paquetes: l.insumo.id === "rosa-blanca" ? l.paquetes - 3 : l.paquetes,
       precioReal: null,
     });
   }
@@ -346,7 +346,7 @@ export function crearSemilla(hoy = hoyLocal()): Snapshot {
   correr(
     "RegistrarCompra",
     "Taller",
-    { semana, insumoId: "ranunculo", comprado: true, precioReal: 37 },
+    { semana, insumoId: "peonia", comprado: true, precioReal: 95 },
     "aplicado",
   );
   const helena = de("Helena y Marco");
@@ -359,7 +359,7 @@ export function crearSemilla(hoy = hoyLocal()): Snapshot {
       preciosReales: Object.fromEntries(
         cotizarEncargo(helena, ent).insumos.map(({ insumoId }) => {
           const p = buscar(INSUMOS, insumoId).precio;
-          return [insumoId, insumoId === "hortensia" ? 74 : insumoId === "rosa" ? 21.5 : p];
+          return [insumoId, insumoId === "hortensia" ? 74 : insumoId === "rosa-blanca" ? 19 : p];
         }),
       ),
     },

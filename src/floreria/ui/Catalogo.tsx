@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { costoPieza, precioSugerido, unidadesPara, type Contexto } from "../calculo";
-import { CATALOGO_ES_PROVISIONAL } from "../catalogoProvisional";
 import { momento } from "../fechas";
 import { numero, pesos } from "../formato";
 import type {
@@ -74,12 +73,6 @@ export function Catalogo() {
       <Titulo bajada="Lo que cambies aquí mueve los encargos cotizados. Los confirmados conservan sus precios.">
         Catálogo
       </Titulo>
-      {CATALOGO_ES_PROVISIONAL && (
-        <Aviso tono="nota">
-          Catálogo provisional: insumos, precios, mermas y recetas son valores supuestos hasta
-          cargar los definitivos.
-        </Aviso>
-      )}
       <Propuestas />
       <div
         role="group"
@@ -482,6 +475,24 @@ function ValoresCosteo({ v, onCambio }: { v: Costeo; onCambio: (c: Costeo) => vo
             id={id}
             valor={v.minimoEncargo}
             onCambio={(minimoEncargo) => onCambio({ ...v, minimoEncargo })}
+          />
+        )}
+      </Campo>
+      <Campo etiqueta="Montaje y retiro: costo por evento">
+        {(id) => (
+          <CampoNumero
+            id={id}
+            valor={v.montajeCosto}
+            onCambio={(montajeCosto) => onCambio({ ...v, montajeCosto })}
+          />
+        )}
+      </Campo>
+      <Campo etiqueta="Montaje y retiro: precio al cliente">
+        {(id) => (
+          <CampoNumero
+            id={id}
+            valor={v.montajePrecio}
+            onCambio={(montajePrecio) => onCambio({ ...v, montajePrecio })}
           />
         )}
       </Campo>

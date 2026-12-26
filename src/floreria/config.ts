@@ -3,8 +3,7 @@
  * Para cambiarla: edita este valor o define VITE_CLAVE_DATOS al compilar.
  * Al cambiarla la app arranca con datos de ejemplo nuevos; los anteriores siguen bajo la clave vieja.
  */
-export const CLAVE_DATOS: string =
-  import.meta.env?.["VITE_CLAVE_DATOS"] || "kodarvia.floreria.datos";
+export const CLAVE_DATOS: string = import.meta.env?.["VITE_CLAVE_DATOS"] || "kodarvia.floreria.v2";
 
 export const CLAVE_ROL = `${CLAVE_DATOS}.rol`;
 export const PREFIJO_BORRADOR = `${CLAVE_DATOS}.borrador.`;
